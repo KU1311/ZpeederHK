@@ -2,144 +2,174 @@
 <html lang="zh-HK">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>商場室內兩圈式 PDR 軌跡標記工具 - 2圈版</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>商場兩圈式軌跡與店鋪標記</title>
   <style>
-    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
-    body { margin: 0; padding: 12px; background: #f2f2f7; color: #1c1c1e; }
-    h2 { margin: 0 0 10px 0; font-size: 18px; text-align: center; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+      background: #f2f2f7; color: #1c1c1e; display: flex; flex-direction: column;
+    }
 
-    .card { background: white; border-radius: 12px; padding: 12px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
-
-    label { font-size: 12px; color: #666; font-weight: bold; display: block; margin-bottom: 4px; }
-    input, select { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; background: #fff; }
-    input:disabled, select:disabled { background: #e5e5ea; color: #8e8e93; }
-
-    button { width: 100%; padding: 12px; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; background: #007aff; color: white; cursor: pointer; }
-    button:disabled { background: #b0b0b8; opacity: 0.6; cursor: not-allowed; }
-    button.secondary { background: #34c759; }
-    button.danger { background: #ff3b30; }
-    button.warning { background: #ff9500; }
-    button.purple { background: #5856d6; }
-    button.small { padding: 6px 10px; font-size: 12px; width: auto; }
-
-    .quick-add-btn { background: #ff9500; color: white; padding: 12px 4px; font-size: 13px; font-weight: bold; border-radius: 8px; border: none; cursor: pointer; text-align: center; }
-    .quick-add-btn:active { transform: scale(0.96); }
-    .quick-add-btn:disabled { background: #b0b0b8; opacity: 0.6; cursor: not-allowed; }
-
-    #canvas-container { width: 100%; height: 340px; background: #1c1c1e; border-radius: 12px; position: relative; overflow: hidden; touch-action: none; }
+    /* 上半部：固定地圖區 (55% 螢幕高度) */
+    #map-section {
+      position: relative; width: 100%; height: 55dvh; flex-shrink: 0;
+      background: #1c1c1e; overflow: hidden; touch-action: none;
+    }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
     canvas:active { cursor: grabbing; }
 
-    .control-btn-group { position: absolute; top: 10px; right: 10px; z-index: 10; display: flex; gap: 6px; }
-    .overlay-btn { background: rgba(0, 122, 255, 0.85); color: white; padding: 6px 10px; font-size: 11px; border-radius: 20px; border: none; font-weight: bold; backdrop-filter: blur(4px); cursor: pointer; }
+    /* 地圖左上狀態膠囊 */
+    .top-left-hud {
+      position: absolute; top: 10px; left: 10px; z-index: 15;
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+    }
+    .hud-pill {
+      background: rgba(0,0,0,0.68); color: #fff; padding: 4px 10px; border-radius: 14px;
+      font-size: 11px; font-weight: 600; backdrop-filter: blur(4px); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .hud-dot { width: 8px; height: 8px; border-radius: 50%; background: #8e8e93; display: inline-block; }
+    .hud-dot.pass1 { background: #ff3b30; }
+    .hud-dot.pass2 { background: #34c759; }
 
-    .post-panel { display: none; background: #eef6ff; border: 1px solid #007aff; border-radius: 8px; padding: 10px; margin-top: 8px; }
-    .slider-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 12px; }
+    /* 地圖右下迷你鏡頭預覽 */
+    #miniCamWrap {
+      display: none; position: absolute; bottom: 8px; right: 8px; z-index: 12;
+      background: rgba(0,0,0,0.7); padding: 3px; border-radius: 8px; text-align: center;
+    }
+    #camVideo { width: 58px; height: 44px; object-fit: cover; border-radius: 5px; display: block; background: #000; }
+    #miniFlowTxt { color: #fff; font-size: 9px; margin-top: 2px; }
+
+    /* 地圖右上角選單與快捷按鈕 */
+    .top-right-group {
+      position: absolute; top: 10px; right: 10px; z-index: 25; display: flex; gap: 6px; align-items: center;
+    }
+    .fab-btn {
+      background: rgba(0, 122, 255, 0.92); color: #fff; border: none; border-radius: 20px;
+      padding: 8px 12px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+      cursor: pointer; backdrop-filter: blur(4px);
+    }
+    .fab-btn.danger { background: rgba(255, 59, 48, 0.92); }
+    .fab-btn.dark { background: rgba(28, 28, 30, 0.85); }
+
+    /* 下拉功能選單 */
+    #menuDropdown {
+      display: none; position: absolute; top: 48px; right: 10px; z-index: 30;
+      background: rgba(255,255,255,0.97); border-radius: 12px; padding: 8px;
+      width: 210px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); backdrop-filter: blur(10px);
+      flex-direction: column; gap: 6px;
+    }
+    #menuDropdown button {
+      width: 100%; padding: 10px 12px; font-size: 13px; font-weight: 600; border: none;
+      border-radius: 8px; text-align: left; cursor: pointer; color: #fff; background: #007aff;
+    }
+    #menuDropdown button.secondary { background: #34c759; }
+    #menuDropdown button.danger { background: #ff3b30; }
+    #menuDropdown button.purple { background: #5856d6; }
+    #menuDropdown button.warning { background: #ff9500; }
+    #menuDropdown button.gray { background: #636366; }
+
+    /* 下半部：可獨立上下捲動的控制區 (45% 螢幕高度) */
+    #controls-section {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 10px 10px 24px 10px; background: #f2f2f7;
+    }
+
+    .card { background: #fff; border-radius: 12px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+    label { font-size: 11px; color: #666; font-weight: bold; display: block; margin-bottom: 3px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; background: #fff; }
+    button.small { padding: 5px 10px; font-size: 11px; border: none; border-radius: 6px; background: #007aff; color: #fff; font-weight: bold; cursor: pointer; }
+
+    .quick-add-btn {
+      background: #ff9500; color: #fff; padding: 12px 4px; font-size: 13px; font-weight: bold;
+      border-radius: 8px; border: none; cursor: pointer; text-align: center;
+    }
+    .quick-add-btn:active { transform: scale(0.95); }
+    .quick-add-btn:disabled { background: #b0b0b8; opacity: 0.55; }
+
+    .status-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; font-size: 10px; color: #555; text-align: center; margin-bottom: 8px; }
+    .status-bar div { background: #fff; padding: 5px 2px; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+
+    .slider-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; }
     .slider-row input[type=range] { flex: 1; }
-    .seg-list { max-height: 180px; overflow-y: auto; margin-top: 6px; border-top: 1px dashed #b3d4ff; padding-top: 6px; }
-    .seg-item { background: #fff; border: 1px solid #cce2ff; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
-    .seg-item.active { border-color: #ff3b30; background: #fff5f5; }
+    .seg-item { background: #f8faff; border: 1px solid #cce2ff; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; transition: border-color 0.15s, background 0.15s; }
+    .seg-item.active { border-color: #ff3b30; background: #fff2f2; }
 
-    .status-bar { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr; gap: 4px; font-size: 11px; color: #666; margin-top: 6px; text-align: center; }
-    .status-bar div { background: #e5e5ea; padding: 4px; border-radius: 4px; }
-
-    .mode-badge { display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; color: #fff; background: #8e8e93; }
-    .mode-pass1 { background: #ff3b30; }
-    .mode-pass2 { background: #34c759; }
-
-    .store-list { max-height: 220px; overflow-y: auto; margin-top: 8px; }
-    .store-item { background: #f8f9fa; border: 1px solid #e5e5ea; border-radius: 8px; padding: 10px; margin-bottom: 8px; font-size: 13px; cursor: pointer; }
-    .store-item header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; }
+    .store-item { background: #f8f9fa; border: 1px solid #e5e5ea; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 12px; cursor: pointer; }
     .store-item.empty { border-left: 4px solid #ff9500; }
     .store-item.filled { border-left: 4px solid #34c759; }
+    .store-item header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 2px; }
 
-    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999; justify-content: center; align-items: center; }
-    .modal-content { background: white; border-radius: 12px; padding: 16px; width: 90%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
+    /* 初始設定置中 Modal */
+    .modal-center {
+      display: flex; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      z-index: 100; justify-content: center; align-items: center; padding: 16px;
+    }
+    .modal-box { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+
+    /* 底部抽屜 Edit Modal（不遮擋上半部地圖！） */
+    #storeSheet {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 45dvh;
+      background: #fff; border-top-left-radius: 16px; border-top-right-radius: 16px;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.22); z-index: 80;
+      flex-direction: column; padding: 10px 12px 16px 12px;
+    }
+    #storeSheet .sheet-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
+    .xy-box { background: #eef6ff; border: 1px solid #b3d4ff; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
   </style>
 </head>
 <body>
 
-  <h2>🏬 商場兩圈式軌跡與店鋪標記</h2>
+  <!-- 上半部：固定地圖 -->
+  <div id="map-section">
+    <canvas id="mapCanvas"></canvas>
 
-  <div class="card">
-    <div class="grid-2" style="margin-bottom: 8px;">
-      <div>
-        <label>商場名稱 <span style="color:red;">*</span></label>
-        <input type="text" id="mallName" placeholder="請先輸入商場名稱">
-      </div>
-      <div>
-        <label>當前樓層</label>
-        <input type="text" id="floorInput" value="G" placeholder="例: G, L1, B2">
-      </div>
+    <div class="top-left-hud">
+      <div class="hud-pill"><span id="hudDot" class="hud-dot"></span><span id="hudModeTxt">待機中</span> | <span id="hudMallTxt">未設定</span></div>
+      <div class="hud-pill">閉環誤差：<strong id="valLoopErr" style="color:#ff9500;">0.00m</strong> | 航向：<strong id="valHeading">0</strong>°</div>
     </div>
 
-    <div class="grid-2" style="margin-bottom: 8px;">
-      <div>
-        <label>走廊寬度 (偏移距離)</label>
-        <select id="corridorSizeSelect">
-          <option value="2" selected>🚶 小型通道 (2m)</option>
-          <option value="4">🏃 大型通道 (4m)</option>
-        </select>
-      </div>
-      <div>
-        <label>步長靈敏度</label>
-        <select id="stepKSelect">
-          <option value="0.38">🐢 偏慢</option>
-          <option value="0.45" selected>🚶 標準 (預設)</option>
-          <option value="0.52">🐇 偏快</option>
-        </select>
-      </div>
+    <div class="top-right-group">
+      <button class="fab-btn danger" id="btnSplitSeg" type="button" style="display:none;">✂️ 切分轉角</button>
+      <button class="fab-btn dark" id="btnResetView" type="button">🎯</button>
+      <button class="fab-btn" id="btnMenu" type="button">☰ 選單</button>
     </div>
 
-    <div class="grid-2" style="margin-bottom: 8px;">
-      <button id="btnGps" type="button">1. 抓取 GPS 起點</button>
-      <button id="btnToggleCam" type="button" class="warning">📷 開啟鏡頭防飄移</button>
+    <!-- 下拉選單 -->
+    <div id="menuDropdown">
+      <button id="menuStartPass1" type="button" class="secondary">▶ 開始第一圈 (自動GPS+鏡頭)</button>
+      <button id="menuTogglePass2" type="button" class="purple">✎ 切換第二圈 (填寫/補點)</button>
+      <button id="menuToggleOsm" type="button">🗺️ 關閉 OSM 底圖</button>
+      <button id="menuToggleCam" type="button" class="warning">📷 開/關 鏡頭防飄移</button>
+      <button id="menuExport" type="button" class="secondary">📥 匯出 CSV / GPX</button>
+      <button id="menuSettings" type="button" class="gray">⚙️ 修改商場 / 樓層設定</button>
     </div>
 
-    <div id="camPreviewWrap" style="display:none; margin-bottom:8px; align-items:center; gap:8px; background:#f8f9fa; padding:6px; border-radius:8px;">
-      <video id="camVideo" playsinline autoplay muted style="width:68px; height:51px; object-fit:cover; border-radius:6px; border:1px solid #ccc; background:#000;"></video>
-      <div style="font-size:11px; color:#555; line-height:1.45;">
-        可自由拍店面或地面輔助防飄移<br>
-        光流位移: <strong id="valFlowSpeed">0.0</strong> px | 狀態: <strong id="valFlowState">靜止</strong>
-      </div>
+    <!-- 迷你鏡頭預覽 -->
+    <div id="miniCamWrap">
+      <video id="camVideo" playsinline autoplay muted></video>
+      <div id="miniFlowTxt">光流: 0.0</div>
     </div>
     <canvas id="flowCanvas" width="64" height="48" style="display:none;"></canvas>
-
-    <div class="grid-2">
-      <button id="btnStartPass1" type="button" class="secondary">2. 第一圈：快步繞圈畫圖</button>
-      <button id="btnTogglePass2" type="button" class="purple">3. 第二圈：點擊填寫/補點</button>
-    </div>
-    <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; font-size:12px;">
-      <span>目前狀態：<span id="modeBadge" class="mode-badge">待機中</span></span>
-      <span style="color:#666;">閉環誤差：<strong id="valLoopErr" style="color:#ff3b30;">0.00m</strong></span>
-    </div>
   </div>
 
-  <div class="card" style="padding: 8px;">
-    <div id="canvas-container">
-      <div class="control-btn-group">
-        <button class="overlay-btn" id="btnSplitSeg" type="button" style="display:none; background:rgba(255,59,48,0.9);">✂️ 切分轉角</button>
-        <button class="overlay-btn" id="btnToggleOsm" type="button">🗺️ 關閉底圖</button>
-        <button class="overlay-btn" id="btnResetView" type="button">🎯 重置</button>
-      </div>
-      <canvas id="mapCanvas"></canvas>
-    </div>
-
+  <!-- 下半部：可上下滑動的控制面板 -->
+  <div id="controls-section">
     <div class="status-bar">
-      <div>步數: <strong id="valSteps">0</strong></div>
-      <div>總長: <strong id="valDistance" style="color:#007aff;">0.0</strong>m</div>
-      <div>路段數: <strong id="valSegCount" style="color:#ff3b30;">0</strong></div>
-      <div>航向: <strong id="valHeading">0</strong>°</div>
-      <div>標記: <strong id="valStoreNum">0</strong></div>
+      <div>步數<br><strong id="valSteps">0</strong></div>
+      <div>總長<br><strong id="valDistance" style="color:#007aff;">0.0</strong>m</div>
+      <div>路段<br><strong id="valSegCount" style="color:#ff3b30;">0</strong></div>
+      <div>標記<br><strong id="valStoreNum">0</strong></div>
+      <div>GPS<br><strong id="valGpsState" style="color:#8e8e93;">預設</strong></div>
     </div>
 
-    <!-- 第一圈：不停步快抓按鈕 -->
-    <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 6px;">
-      <label style="margin-bottom: 2px;">第一圈不停步快抓標記 (點擊直接落點，不彈出視窗)：</label>
-      <div class="grid-3">
+    <!-- 第一圈：不停步 6 個快抓按鈕 -->
+    <div class="card" id="quickAddCard">
+      <label>第一圈不停步快抓 (點擊直接落點，不彈出視窗)</label>
+      <div class="grid-3" style="margin-bottom:6px;">
         <button type="button" class="quick-add-btn" id="btnAddLf" disabled onclick="quickAddStore('left_front')">👈 左前 (+4m)</button>
         <button type="button" class="quick-add-btn" id="btnAddF6" disabled onclick="quickAddStore('front_6m')">🎯 正前 (+6m)</button>
         <button type="button" class="quick-add-btn" id="btnAddRf" disabled onclick="quickAddStore('right_front')">👉 右前 (+4m)</button>
@@ -151,126 +181,192 @@
       </div>
     </div>
 
-    <!-- 後處理：分段直行比例 + 整體校正面板 -->
-    <div class="post-panel" id="postPanel">
-      <div style="font-weight: bold; font-size: 13px; color: #007aff; margin-bottom: 6px; display:flex; justify-content:space-between; align-items:center;">
-        <span>🛠️ 分段比例校正（拉至閉環 Closed Loop）</span>
-        <button class="small" id="btnResetPost" type="button" style="background:#007aff;">全部重置</button>
+    <!-- 分段直行比例與整體校正面板 -->
+    <div class="card" id="postPanel" style="display:none; background:#eef6ff; border:1px solid #b3d4ff;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <strong style="font-size:12px; color:#007aff;">🛠️ 分段比例與閉環校正</strong>
+        <button class="small" id="btnResetPost" type="button">全部重置</button>
       </div>
       <div class="slider-row">
-        <label style="width:72px;">整體旋轉：</label>
+        <label style="width:62px; margin:0;">整體旋轉</label>
         <input type="range" id="rotSlider" min="-180" max="180" value="0">
-        <span id="rotValue" style="width:40px; text-align:right; font-weight:bold;">0°</span>
+        <span id="rotValue" style="width:36px; text-align:right; font-weight:bold;">0°</span>
       </div>
       <div class="slider-row">
-        <label style="width:72px;">整體縮放：</label>
+        <label style="width:62px; margin:0;">整體縮放</label>
         <input type="range" id="scaleSlider" min="30" max="300" value="100">
-        <span id="scaleValue" style="width:44px; text-align:right; font-weight:bold;">100%</span>
+        <span id="scaleValue" style="width:40px; text-align:right; font-weight:bold;">100%</span>
       </div>
       <div class="slider-row">
-        <label style="width:72px;">X / Y 平移：</label>
-        <input type="range" id="offXSlider" min="-50" max="50" value="0" step="0.5">
-        <input type="range" id="offYSlider" min="-50" max="50" value="0" step="0.5">
+        <label style="width:62px; margin:0;">X/Y 平移</label>
+        <input type="range" id="offXSlider" min="-80" max="80" value="0" step="0.5">
+        <input type="range" id="offYSlider" min="-80" max="80" value="0" step="0.5">
       </div>
-
-      <label style="color:#ff3b30; margin-top:6px;">各直行路段獨立比例 (點擊滑桿會高亮該段軌跡)：</label>
-      <div class="seg-list" id="segListContainer"></div>
+      <label style="color:#ff3b30; margin-top:4px;">各直行路段比例 (拉動即時連動後面路段)：</label>
+      <div id="segListContainer"></div>
     </div>
 
-    <button id="btnExportCsv" type="button" class="secondary" style="margin-top: 8px;">📥 匯出 CSV 與 QGIS 軌跡(GPX)</button>
-  </div>
-
-  <div class="card">
-    <label>已記錄商舖清單 (點擊可編輯，第二圈可直接在地圖點選空白處補點) (<span id="storeCount">0</span>)</label>
-    <div class="store-list" id="storeListContainer">
-      <div style="text-align: center; color: #999; padding: 15px;">暫無店舖記錄</div>
+    <!-- 店鋪清單 -->
+    <div class="card">
+      <label>已記錄店鋪清單 (<span id="storeCount">0</span>) — 第二圈可點地圖空白處手動補點</label>
+      <div id="storeListContainer">
+        <div style="text-align:center; color:#999; padding:12px; font-size:12px;">暫無記錄</div>
+      </div>
     </div>
   </div>
 
-  <!-- 店舖資料 Modal (僅第二圈或點擊清單時彈出) -->
-  <div class="modal" id="storeModal">
-    <div class="modal-content">
-      <h3 style="margin-top:0; margin-bottom: 10px;" id="modalTitle">填寫店舖資料</h3>
-      <div style="display: flex; gap: 8px; margin-bottom: 12px;">
-        <button id="btnSaveStore" type="button" style="flex:1;">儲存</button>
-        <button id="btnDeleteStore" type="button" class="danger" style="flex:1; display:none;">🗑️ 刪除</button>
-        <button id="btnCancelStore" type="button" style="flex:1; background:#8e8e93;">取消</button>
+  <!-- 初始設定 Popup Modal -->
+  <div class="modal-center" id="setupModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 12px 0; font-size:17px; text-align:center;">🏬 商場測繪設定</h3>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <label>商場名稱 <span style="color:red;">*</span></label>
+          <input type="text" id="mallName" placeholder="例: 重慶站 Cke">
+        </div>
+        <div class="grid-2">
+          <div>
+            <label>樓層</label>
+            <input type="text" id="floorInput" value="2F" placeholder="例: G, L1">
+          </div>
+          <div>
+            <label>走廊寬度</label>
+            <select id="corridorSizeSelect">
+              <option value="2" selected>小型 (2m)</option>
+              <option value="4">大型 (4m)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label>步長靈敏度</label>
+          <select id="stepKSelect">
+            <option value="0.38">🐢 偏慢 (系統走太快)</option>
+            <option value="0.45" selected>🚶 標準 (預設)</option>
+            <option value="0.52">🐇 偏快 (系統走太慢)</option>
+          </select>
+        </div>
+        <button id="btnConfirmSetup" type="button" style="width:100%; padding:12px; border:none; border-radius:8px; background:#007aff; color:#fff; font-weight:bold; font-size:14px; margin-top:4px; cursor:pointer;">確定並進入地圖</button>
       </div>
-      <div style="display:flex; flex-direction:column; gap:8px;">
+    </div>
+  </div>
+
+  <!-- 底部抽屜：編輯店鋪（不遮擋上半部地圖，含手動 X/Y 拉桿） -->
+  <div id="storeSheet">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; border-bottom:1px solid #e5e5ea;">
+      <strong id="modalTitle" style="font-size:14px;">編輯店鋪資料</strong>
+      <div style="display:flex; gap:6px;">
+        <button id="btnDeleteStore" type="button" class="small" style="background:#ff3b30; display:none;">刪除</button>
+        <button id="btnCancelStore" type="button" class="small" style="background:#8e8e93;">取消</button>
+        <button id="btnSaveStore" type="button" class="small" style="background:#34c759;">儲存</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <div class="xy-box">
+        <div class="slider-row" style="margin-bottom:4px;">
+          <label style="width:52px; margin:0; color:#007aff;">手動 X</label>
+          <input type="range" id="storeXSlider" min="-50" max="50" step="0.2" value="0">
+          <span id="storeXVal" style="width:42px; text-align:right; font-weight:bold;">0.0m</span>
+        </div>
+        <div class="slider-row" style="margin-bottom:0;">
+          <label style="width:52px; margin:0; color:#007aff;">手動 Y</label>
+          <input type="range" id="storeYSlider" min="-50" max="50" step="0.2" value="0">
+          <span id="storeYVal" style="width:42px; text-align:right; font-weight:bold;">0.0m</span>
+        </div>
+      </div>
+      <div class="grid-2" style="margin-bottom:6px;">
         <div>
           <label>鋪號 (Shop No.)</label>
-          <input type="text" id="inputShopNo" placeholder="例: L1-01">
+          <input type="text" id="inputShopNo" placeholder="例: 2-101">
         </div>
         <div>
-          <label>中文名稱</label>
-          <input type="text" id="inputNameCn" placeholder="例: 喜茶">
-        </div>
-        <div>
-          <label>英文名稱</label>
-          <input type="text" id="inputNameEn" placeholder="例: HEYTEA">
-        </div>
-        <div>
-          <label>店鋪類別</label>
+          <label>類別</label>
           <select id="selectCategory">
-            <option value="">-- 請選擇類別 --</option>
+            <option value="">-- 留空 --</option>
             <option value="購物">購物</option>
             <option value="餐廳">餐廳</option>
-            <option value="交通運輸">交通運輸</option>
             <option value="美容及個人服務">美容及個人服務</option>
             <option value="銀行及金融服務">銀行及金融服務</option>
-            <option value="旅遊">旅遊</option>
             <option value="通訊">通訊</option>
             <option value="地產">地產</option>
-            <option value="裝修">裝修</option>
             <option value="教育">教育</option>
-            <option value="體育運動">體育運動</option>
             <option value="醫療">醫療</option>
             <option value="其他">其他</option>
           </select>
         </div>
+      </div>
+      <div class="grid-2" style="margin-bottom:6px;">
         <div>
-          <label>備註 (Remark)</label>
-          <input type="text" id="inputRemark" placeholder="例: 近扶手梯">
+          <label>中文名稱</label>
+          <input type="text" id="inputNameCn" placeholder="中文店名">
         </div>
+        <div>
+          <label>英文名稱</label>
+          <input type="text" id="inputNameEn" placeholder="English Name">
+        </div>
+      </div>
+      <div>
+        <label>備註</label>
+        <input type="text" id="inputRemark" placeholder="例: 近扶手梯">
       </div>
     </div>
   </div>
 
   <script>
     document.addEventListener('DOMContentLoaded', function() {
-      let startGps = { lat: 22.3193, lng: 114.1694 };
+      let startGps = { lat: 22.2974, lng: 114.1722 }; // 預設香港尖沙咀座標
+      let hasRealGps = false;
       let mode = 'idle'; // 'idle' | 'pass1' | 'pass2'
       let startTimestampStr = '';
       let showOsmMap = true;
 
-      let currentHeading = 0;
-      let stepCount = 0;
-      let totalDistanceMeters = 0;
+      let currentHeading = 0, stepCount = 0, totalDistanceMeters = 0;
+      let rawSteps = [], segments = [], activeSegId = 0, highlightedSegId = -1;
+      let stores = [], editingStoreId = null, pendingManualPos = null;
+      let editBaseX = 0, editBaseY = 0; // 供手動 X/Y 拉桿相對微調用
 
-      // 原始步驟序列 (以 deltaX, deltaY 紀錄每一步，方便後期按路段比例重建閉環)
-      // 每個 step: { segId, dx, dy, floor, timestamp }
-      let rawSteps = [];
-      let segments = []; // [{ id, heading, scale: 1.0, stepCount }]
-      let activeSegId = 0;
-      let highlightedSegId = -1;
-
-      // 每個 store 紀錄其「掛載在哪個 step index」及偏移方向與距離
-      // 若為第二圈手動點擊空白處新增，則 isManual = true，直接記錄當時的 worldX, worldY
-      let stores = [];
-      let editingStoreId = null;
-      let pendingManualPos = null;
-
-      // 整體後處理參數
       let postRotationDeg = 0, postScaleRatio = 1.0, postOffsetX = 0, postOffsetY = 0;
-
-      // 視角控制
       let panX = 0, panY = 0, zoomFactor = 1.0;
       let isDragging = false, hasMoved = false, startMouseX = 0, startMouseY = 0, initialPinchDist = null;
+
       const tileCache = {};
       const canvas = document.getElementById('mapCanvas');
       const ctx = canvas.getContext('2d');
+      const menuDropdown = document.getElementById('menuDropdown');
 
-      // === 通用鏡頭光流防飄移引擎 (不限拍店面或地面) ===
+      // === 選單開關 ===
+      document.getElementById('btnMenu').onclick = (e) => {
+        e.stopPropagation();
+        menuDropdown.style.display = (menuDropdown.style.display === 'flex') ? 'none' : 'flex';
+      };
+      document.addEventListener('click', (e) => {
+        if (!menuDropdown.contains(e.target) && e.target.id !== 'btnMenu') {
+          menuDropdown.style.display = 'none';
+        }
+      });
+
+      // === 初始設定 Modal ===
+      const setupModal = document.getElementById('setupModal');
+      document.getElementById('btnConfirmSetup').onclick = () => {
+        const m = document.getElementById('mallName').value.trim();
+        if (!m) { alert('請輸入商場名稱！'); return; }
+        document.getElementById('hudMallTxt').innerText = `${m} (${getCurrentFloor()})`;
+        setupModal.style.display = 'none';
+        resizeCanvas();
+      };
+      document.getElementById('menuSettings').onclick = () => {
+        menuDropdown.style.display = 'none';
+        setupModal.style.display = 'flex';
+      };
+
+      function getCurrentFloor() { return document.getElementById('floorInput').value.trim() || 'G'; }
+      function getCorridorOffsetDist() { return parseFloat(document.getElementById('corridorSizeSelect').value) || 2.0; }
+      function getWeinbergK() { return parseFloat(document.getElementById('stepKSelect').value) || 0.45; }
+      function generateTimestamp() {
+        const d = new Date();
+        return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+      }
+
+      // === 通用鏡頭光流引擎 ===
       let isCamRunning = false, camStream = null, prevGray = null, flowTimer = null;
       let opticalFlowSpeed = 0, isVisualReliable = false;
       const FLOW_W = 64, FLOW_H = 48;
@@ -286,18 +382,15 @@
           currGray[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
         }
         if (!prevGray) { prevGray = currGray; return; }
-
         const blocks = [{ x: 12, y: 20 }, { x: 28, y: 20 }, { x: 44, y: 20 }];
         const bSize = 8, sRange = 6;
         let totalDisp = 0, valid = 0;
-
         for (const b of blocks) {
           let sum = 0, sumSq = 0;
           for (let dy = 0; dy < bSize; dy++) for (let dx = 0; dx < bSize; dx++) {
             const v = prevGray[(b.y + dy) * FLOW_W + (b.x + dx)]; sum += v; sumSq += v * v;
           }
           if ((sumSq / 64) - Math.pow(sum / 64, 2) < 30) continue;
-
           let bestSad = Infinity, bestDx = 0, bestDy = 0;
           for (let sy = -sRange; sy <= sRange; sy++) for (let sx = -sRange; sx <= sRange; sx++) {
             let sad = 0;
@@ -309,60 +402,96 @@
           totalDisp += Math.hypot(bestDx, bestDy); valid++;
         }
         prevGray = currGray;
-
         if (valid > 0) {
           isVisualReliable = true;
           opticalFlowSpeed = opticalFlowSpeed * 0.5 + (totalDisp / valid) * 0.5;
-        } else {
-          isVisualReliable = false;
-        }
-
-        document.getElementById('valFlowSpeed').innerText = opticalFlowSpeed.toFixed(1);
-        const st = document.getElementById('valFlowState');
-        if (!isVisualReliable) { st.innerText = '紋理弱(PDR)'; st.style.color = '#ff9500'; }
-        else if (opticalFlowSpeed < 0.7) { st.innerText = '靜止(防飄)'; st.style.color = '#ff3b30'; }
-        else { st.innerText = '移動中'; st.style.color = '#34c759'; }
+        } else { isVisualReliable = false; }
+        document.getElementById('miniFlowTxt').innerText = isVisualReliable ? `光流:${opticalFlowSpeed.toFixed(1)}` : '紋理弱';
       }
 
-      document.getElementById('btnToggleCam').onclick = async function() {
-        if (isCamRunning) {
-          clearInterval(flowTimer);
-          if (camStream) camStream.getTracks().forEach(t => t.stop());
-          isCamRunning = false; prevGray = null; opticalFlowSpeed = 0; isVisualReliable = false;
-          this.innerText = '📷 開啟鏡頭防飄移'; this.className = 'warning';
-          document.getElementById('camPreviewWrap').style.display = 'none';
-          return;
-        }
+      async function startCamera(silent = false) {
+        if (isCamRunning) return;
         try {
           camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 320 }, height: { ideal: 240 } }, audio: false });
           camVideo.srcObject = camStream; await camVideo.play();
           isCamRunning = true; prevGray = null;
-          this.innerText = '⏹️ 關閉鏡頭防飄移'; this.className = 'danger';
-          document.getElementById('camPreviewWrap').style.display = 'flex';
+          document.getElementById('miniCamWrap').style.display = 'block';
           flowTimer = setInterval(computeFlow, 100);
-        } catch (err) { alert('無法開啟鏡頭 (需 HTTPS): ' + err.message); }
+        } catch (err) {
+          if (!silent) alert('無法開啟鏡頭 (需 HTTPS): ' + err.message);
+        }
+      }
+
+      function stopCamera() {
+        if (flowTimer) clearInterval(flowTimer);
+        if (camStream) camStream.getTracks().forEach(t => t.stop());
+        isCamRunning = false; prevGray = null; opticalFlowSpeed = 0; isVisualReliable = false;
+        document.getElementById('miniCamWrap').style.display = 'none';
+      }
+
+      document.getElementById('menuToggleCam').onclick = () => {
+        menuDropdown.style.display = 'none';
+        if (isCamRunning) stopCamera(); else startCamera(false);
       };
 
-      // === 根據「各路段比例」即時重建整條軌跡與店鋪座標 (Forward Kinematics) ===
+      function fetchGpsAuto() {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(pos => {
+          startGps.lat = pos.coords.latitude; startGps.lng = pos.coords.longitude;
+          hasRealGps = true;
+          document.getElementById('valGpsState').innerText = '已定位';
+          document.getElementById('valGpsState').style.color = '#34c759';
+          drawMap();
+        }, () => {}, { enableHighAccuracy: true, timeout: 6000 });
+      }
+
+      // === OSM 圖磚渲染 (已修復) ===
+      function lon2tile(lon, zoom) { return Math.floor((lon + 180) / 360 * Math.pow(2, zoom)); }
+      function lat2tile(lat, zoom) { return Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, zoom)); }
+      function tile2lon(x, z) { return (x / Math.pow(2, z) * 360 - 180); }
+      function tile2lat(y, z) { let n = Math.PI - 2 * Math.PI * y / Math.pow(2, z); return (180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))); }
+
+      function drawOsmTiles(centerLat, centerLng) {
+        const osmZoom = 18;
+        const tileX = lon2tile(centerLng, osmZoom), tileY = lat2tile(centerLat, osmZoom);
+        for (let dx = -3; dx <= 3; dx++) {
+          for (let dy = -3; dy <= 3; dy++) {
+            const tx = tileX + dx, ty = tileY + dy;
+            const key = `${osmZoom}_${tx}_${ty}`;
+            const tNwLat = tile2lat(ty, osmZoom), tNwLng = tile2lon(tx, osmZoom);
+            const tSeLat = tile2lat(ty + 1, osmZoom), tSeLng = tile2lon(tx + 1, osmZoom);
+            const x1 = toCanvasX((tNwLng - centerLng) * (111000 * Math.cos(centerLat * Math.PI / 180)));
+            const y1 = toCanvasY((tNwLat - centerLat) * 111000);
+            const x2 = toCanvasX((tSeLng - centerLng) * (111000 * Math.cos(centerLat * Math.PI / 180)));
+            const y2 = toCanvasY((tSeLat - centerLat) * 111000);
+            if (!tileCache[key]) {
+              const img = new Image(); img.crossOrigin = 'Anonymous';
+              img.src = `https://tile.openstreetmap.org/${osmZoom}/${tx}/${ty}.png`;
+              img.onload = () => drawMap();
+              tileCache[key] = img;
+            } else if (tileCache[key].complete && tileCache[key].naturalWidth > 0) {
+              ctx.drawImage(tileCache[key], x1, y1, x2 - x1, y2 - y1);
+            }
+          }
+        }
+      }
+
+      // === 幾何重建與座標轉換 ===
       function rebuildGeometry() {
         const pts = [{ x: 0, y: 0, segId: segments.length ? segments[0].id : 0, floor: getCurrentFloor(), timestamp: '' }];
         let x = 0, y = 0;
-
         rawSteps.forEach(st => {
           const seg = segments.find(s => s.id === st.segId);
-          const sRatio = seg ? seg.scale : 1.0;
-          x += st.dx * sRatio;
-          y += st.dy * sRatio;
+          const ratio = seg ? seg.scale : 1.0;
+          x += st.dx * ratio; y += st.dy * ratio;
           pts.push({ x, y, segId: st.segId, floor: st.floor, timestamp: st.timestamp });
         });
-
-        // 計算閉環誤差 (終點與起點距離)
         const last = pts[pts.length - 1];
         const loopErr = Math.hypot(last.x, last.y);
-        document.getElementById('valLoopErr').innerText = loopErr.toFixed(2) + 'm';
-        document.getElementById('valLoopErr').style.color = loopErr < 1.5 ? '#34c759' : '#ff3b30';
+        const errEl = document.getElementById('valLoopErr');
+        errEl.innerText = loopErr.toFixed(2) + 'm';
+        errEl.style.color = loopErr < 1.5 ? '#34c759' : '#ff9500';
 
-        // 更新所有非手動店鋪的座標（跟著路段縮放自動連動平移）
         stores.forEach(s => {
           if (!s.isManual) {
             const anchor = pts[Math.min(s.stepIndex, pts.length - 1)] || { x: 0, y: 0 };
@@ -370,105 +499,133 @@
             s.finalY = anchor.y + s.offsetDy;
           }
         });
-
         return pts;
       }
 
       function transformPoint(x, y) {
-        const rad = (postRotationDeg * Math.PI) / 180.0;
+        const rad = (postRotationDeg * Math.PI) / 180;
         const sx = x * postScaleRatio, sy = y * postScaleRatio;
-        return {
-          x: sx * Math.cos(rad) - sy * Math.sin(rad) + postOffsetX,
-          y: sx * Math.sin(rad) + sy * Math.cos(rad) + postOffsetY
-        };
+        return { x: sx * Math.cos(rad) - sy * Math.sin(rad) + postOffsetX, y: sx * Math.sin(rad) + sy * Math.cos(rad) + postOffsetY };
       }
 
       function inverseTransformPoint(tx, ty) {
         const rx = tx - postOffsetX, ry = ty - postOffsetY;
-        const rad = (-postRotationDeg * Math.PI) / 180.0;
+        const rad = (-postRotationDeg * Math.PI) / 180;
+        return { x: (rx * Math.cos(rad) - ry * Math.sin(rad)) / postScaleRatio, y: (rx * Math.sin(rad) + ry * Math.cos(rad)) / postScaleRatio };
+      }
+
+      let lastScale = 1, lastMinX = 0, lastMaxX = 0, lastMinY = 0, lastMaxY = 0;
+      function toCanvasX(x) { return (canvas.width / 2) + panX + (x - (lastMinX + lastMaxX) / 2) * lastScale; }
+      function toCanvasY(y) { return (canvas.height / 2) + panY - (y - (lastMinY + lastMaxY) / 2) * lastScale; }
+      function fromCanvas(cx, cy) {
         return {
-          x: (rx * Math.cos(rad) - ry * Math.sin(rad)) / postScaleRatio,
-          y: (rx * Math.sin(rad) + ry * Math.cos(rad)) / postScaleRatio
+          x: (cx - canvas.width / 2 - panX) / lastScale + (lastMinX + lastMaxX) / 2,
+          y: -((cy - canvas.height / 2 - panY) / lastScale) + (lastMinY + lastMaxY) / 2
         };
       }
 
-      function getCurrentFloor() { return document.getElementById('floorInput').value.trim() || 'G'; }
-      function getCorridorOffsetDist() { return parseFloat(document.getElementById('corridorSizeSelect').value) || 2.0; }
-      function getWeinbergK() { return parseFloat(document.getElementById('stepKSelect').value) || 0.45; }
-      function ensureMallName() {
-        const m = document.getElementById('mallName');
-        if (!m.value.trim()) { alert('⚠️ 請先輸入「商場名稱」！'); m.focus(); return false; }
-        return true;
-      }
-      function generateTimestamp() {
-        const d = new Date();
-        return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+      function drawMap() {
+        if (!ctx || canvas.width === 0) return;
+        const pts = rebuildGeometry();
+        const tPts = pts.map(p => ({ ...transformPoint(p.x, p.y), segId: p.segId }));
+
+        let minX = -10, maxX = 10, minY = -10, maxY = 10;
+        if (tPts.length > 1) {
+          minX = maxX = tPts[0].x; minY = maxY = tPts[0].y;
+          tPts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+        }
+        stores.forEach(s => {
+          const tp = transformPoint(s.finalX, s.finalY);
+          minX = Math.min(minX, tp.x); maxX = Math.max(maxX, tp.x); minY = Math.min(minY, tp.y); maxY = Math.max(maxY, tp.y);
+        });
+
+        lastMinX = minX; lastMaxX = maxX; lastMinY = minY; lastMaxY = maxY;
+        const pad = 40;
+        lastScale = Math.min((canvas.width - pad * 2) / ((maxX - minX) || 10), (canvas.height - pad * 2) / ((maxY - minY) || 10)) * zoomFactor;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (showOsmMap) {
+          ctx.fillStyle = '#e5e5ea'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          drawOsmTiles(startGps.lat, startGps.lng);
+        } else {
+          ctx.fillStyle = '#1c1c1e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#2c2c2e'; ctx.lineWidth = 1;
+          const g = 30 * zoomFactor;
+          for (let x = panX % g; x < canvas.width; x += g) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+          for (let y = panY % g; y < canvas.height; y += g) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        }
+
+        for (let i = 1; i < tPts.length; i++) {
+          const isHl = tPts[i].segId === highlightedSegId;
+          ctx.beginPath();
+          ctx.strokeStyle = isHl ? '#ff3b30' : '#007aff';
+          ctx.lineWidth = isHl ? 6 : 3.5;
+          ctx.moveTo(toCanvasX(tPts[i-1].x), toCanvasY(tPts[i-1].y));
+          ctx.lineTo(toCanvasX(tPts[i].x), toCanvasY(tPts[i].y));
+          ctx.stroke();
+        }
+
+        if (tPts.length > 0) {
+          ctx.fillStyle = '#34c759'; ctx.beginPath(); ctx.arc(toCanvasX(tPts[0].x), toCanvasY(tPts[0].y), 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          const e = tPts[tPts.length - 1];
+          ctx.fillStyle = '#007aff'; ctx.beginPath(); ctx.arc(toCanvasX(e.x), toCanvasY(e.y), 6, 0, Math.PI * 2); ctx.fill();
+        }
+
+        stores.forEach(s => {
+          const tp = transformPoint(s.finalX, s.finalY);
+          const sx = toCanvasX(tp.x), sy = toCanvasY(tp.y);
+          const isEdit = s.id === editingStoreId;
+          const isFilled = !!(s.shopNo || s.nameCn || s.nameEn);
+          ctx.fillStyle = isEdit ? '#ff3b30' : (isFilled ? '#34c759' : '#ff9500');
+          ctx.beginPath(); ctx.arc(sx, sy, isEdit ? 9 : 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = showOsmMap ? '#000' : '#fff';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(isFilled ? `${s.shopNo} ${s.nameCn || s.nameEn}` : `#${s.seqNo}`, sx + 9, sy + 4);
+        });
       }
 
-      function angleDiff(a, b) {
-        let d = Math.abs(a - b) % 360;
-        return d > 180 ? 360 - d : d;
-      }
-
-      function startNewSegment(heading) {
-        const newId = segments.length + 1;
-        segments.push({ id: newId, heading: heading, scale: 1.0, stepCount: 0 });
-        activeSegId = newId;
+      // === PDR 感測器 ===
+      function angleDiff(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+      function startNewSegment(h) {
+        const id = segments.length + 1;
+        segments.push({ id, heading: h, scale: 1.0, stepCount: 0 });
+        activeSegId = id;
         document.getElementById('valSegCount').innerText = segments.length;
       }
 
-      document.getElementById('btnSplitSeg').onclick = function() {
+      document.getElementById('btnSplitSeg').onclick = () => {
         if (mode !== 'pass1') return;
         startNewSegment(currentHeading);
         if (navigator.vibrate) navigator.vibrate(40);
       };
 
-      // === PDR 感測器 ===
       let lastStepTime = 0, accMax = -Infinity, accMin = Infinity;
-      const STEP_THRESHOLD = 2.2, MIN_STEP_INTERVAL = 280;
-
       function handleOrientation(e) {
         if (e.alpha !== null) {
           currentHeading = e.webkitCompassHeading || (360 - e.alpha);
           document.getElementById('valHeading').innerText = Math.round(currentHeading);
         }
       }
-
       function handleMotion(e) {
         const acc = e.accelerationIncludingGravity;
         if (!acc || mode !== 'pass1') return;
         const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
         const now = Date.now();
-        if (mag > accMax) accMax = mag;
-        if (mag < accMin) accMin = mag;
-
-        if (Math.abs(mag - 9.8) > STEP_THRESHOLD && (now - lastStepTime > MIN_STEP_INTERVAL)) {
+        if (mag > accMax) accMax = mag; if (mag < accMin) accMin = mag;
+        if (Math.abs(mag - 9.8) > 2.2 && (now - lastStepTime > 280)) {
           if (isCamRunning && isVisualReliable && opticalFlowSpeed < 0.7) return;
-
           lastStepTime = now; stepCount++;
-          const K = getWeinbergK();
-          const len = Math.min(Math.max(K * Math.pow(Math.max(0.1, accMax - accMin), 0.25), 0.30), 1.00);
-          totalDistanceMeters += len;
-          accMax = -Infinity; accMin = Infinity;
+          const len = Math.min(Math.max(getWeinbergK() * Math.pow(Math.max(0.1, accMax - accMin), 0.25), 0.30), 1.00);
+          totalDistanceMeters += len; accMax = -Infinity; accMin = Infinity;
 
-          // 自動偵測轉彎超過 35° 且該段已走超過 3 步 -> 自動切分新直行路段
           const curSeg = segments.find(s => s.id === activeSegId);
-          if (!curSeg || (curSeg.stepCount >= 3 && angleDiff(currentHeading, curSeg.heading) >= 35)) {
-            startNewSegment(currentHeading);
-          }
-
-          const seg = segments.find(s => s.id === activeSegId);
-          seg.stepCount++;
+          if (!curSeg || (curSeg.stepCount >= 3 && angleDiff(currentHeading, curSeg.heading) >= 35)) startNewSegment(currentHeading);
+          segments.find(s => s.id === activeSegId).stepCount++;
 
           const rad = (currentHeading * Math.PI) / 180;
-          rawSteps.push({
-            segId: activeSegId,
-            dx: len * Math.sin(rad),
-            dy: len * Math.cos(rad),
-            floor: getCurrentFloor(),
-            timestamp: new Date().toISOString()
-          });
-
+          rawSteps.push({ segId: activeSegId, dx: len * Math.sin(rad), dy: len * Math.cos(rad), floor: getCurrentFloor(), timestamp: new Date().toISOString() });
           document.getElementById('valSteps').innerText = stepCount;
           document.getElementById('valDistance').innerText = totalDistanceMeters.toFixed(1);
           drawMap();
@@ -476,29 +633,29 @@
       }
 
       function updateModeUI() {
-        const badge = document.getElementById('modeBadge');
-        const btn1 = document.getElementById('btnStartPass1');
-        const btn2 = document.getElementById('btnTogglePass2');
-        const btnSplit = document.getElementById('btnSplitSeg');
+        const dot = document.getElementById('hudDot');
+        const txt = document.getElementById('hudModeTxt');
+        const mBtn1 = document.getElementById('menuStartPass1');
+        const splitBtn = document.getElementById('btnSplitSeg');
         const quickBtns = ['btnAddLf', 'btnAddF6', 'btnAddRf', 'btnAddL', 'btnAddC', 'btnAddR'];
 
         if (mode === 'pass1') {
-          badge.innerText = '第一圈：繞圈畫圖中'; badge.className = 'mode-badge mode-pass1';
-          btn1.innerText = '⏹️ 完成第一圈'; btn1.className = 'danger';
-          btn2.disabled = true; btnSplit.style.display = 'inline-block';
+          dot.className = 'hud-dot pass1'; txt.innerText = '第一圈記錄中';
+          mBtn1.innerText = '⏹️ 停止第一圈記錄'; mBtn1.className = 'danger';
+          splitBtn.style.display = 'inline-block';
           quickBtns.forEach(id => document.getElementById(id).disabled = false);
           document.getElementById('postPanel').style.display = 'none';
         } else if (mode === 'pass2') {
-          badge.innerText = '第二圈：點擊填寫/補點'; badge.className = 'mode-badge mode-pass2';
-          btn1.innerText = '2. 第一圈：快步繞圈畫圖'; btn1.className = 'secondary'; btn1.disabled = false;
-          btn2.innerText = '退出第二圈編輯'; btn2.disabled = false; btnSplit.style.display = 'none';
+          dot.className = 'hud-dot pass2'; txt.innerText = '第二圈編輯中';
+          mBtn1.innerText = '▶ 開始第一圈 (自動GPS+鏡頭)'; mBtn1.className = 'secondary';
+          splitBtn.style.display = 'none';
           quickBtns.forEach(id => document.getElementById(id).disabled = true);
           document.getElementById('postPanel').style.display = 'block';
           renderSegmentSliders();
         } else {
-          badge.innerText = '待機中'; badge.className = 'mode-badge';
-          btn1.innerText = '2. 第一圈：快步繞圈畫圖'; btn1.className = 'secondary';
-          btn2.innerText = '3. 第二圈：點擊填寫/補點'; btn2.disabled = false; btnSplit.style.display = 'none';
+          dot.className = 'hud-dot'; txt.innerText = '待機中';
+          mBtn1.innerText = '▶ 開始第一圈 (自動GPS+鏡頭)'; mBtn1.className = 'secondary';
+          splitBtn.style.display = 'none';
           quickBtns.forEach(id => document.getElementById(id).disabled = true);
           if (rawSteps.length > 0) {
             document.getElementById('postPanel').style.display = 'block';
@@ -507,49 +664,50 @@
         }
       }
 
-      document.getElementById('btnStartPass1').onclick = async function() {
+      document.getElementById('menuStartPass1').onclick = async () => {
+        menuDropdown.style.display = 'none';
         if (mode === 'pass1') {
           window.removeEventListener('deviceorientation', handleOrientation);
           window.removeEventListener('devicemotion', handleMotion);
-          mode = 'idle';
-          updateModeUI();
-          drawMap();
-          renderStoreList();
-          alert(`✅ 第一圈完成！共自動切分 ${segments.length} 條直行路段。\n請在下方拖動各路段比例將起終點拉成閉環，再進入「第二圈」填寫店名。`);
+          mode = 'idle'; updateModeUI(); drawMap(); renderStoreList();
           return;
         }
-        if (!ensureMallName()) return;
         try {
           if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-            const perm = await DeviceOrientationEvent.requestPermission();
-            if (perm !== 'granted') { alert('需要感應器權限'); return; }
+            const p = await DeviceOrientationEvent.requestPermission();
+            if (p !== 'granted') { alert('需要感應器權限'); return; }
           }
+          // 自動抓取 GPS 與開啟鏡頭防飄移
+          fetchGpsAuto();
+          startCamera(true);
           window.addEventListener('deviceorientation', handleOrientation);
           window.addEventListener('devicemotion', handleMotion);
-          mode = 'pass1';
-          startTimestampStr = generateTimestamp();
-          showOsmMap = false;
-          document.getElementById('btnToggleOsm').innerText = '🗺️ 開啟底圖';
+          mode = 'pass1'; startTimestampStr = generateTimestamp();
           if (segments.length === 0) startNewSegment(currentHeading);
-          updateModeUI();
-          drawMap();
+          updateModeUI(); drawMap();
         } catch (err) { alert('感應器啟動失敗: ' + err.message); }
       };
 
-      document.getElementById('btnTogglePass2').onclick = function() {
+      document.getElementById('menuTogglePass2').onclick = () => {
+        menuDropdown.style.display = 'none';
         mode = (mode === 'pass2') ? 'idle' : 'pass2';
-        updateModeUI();
+        updateModeUI(); drawMap();
+      };
+
+      document.getElementById('menuToggleOsm').onclick = function() {
+        menuDropdown.style.display = 'none';
+        showOsmMap = !showOsmMap;
+        this.innerText = showOsmMap ? '🗺️ 關閉 OSM 底圖' : '🗺️ 開啟 OSM 底圖';
         drawMap();
       };
 
-      // === 第一圈不停步快抓打點 (零彈窗 + 震動回饋) ===
+      document.getElementById('btnResetView').onclick = () => { panX = 0; panY = 0; zoomFactor = 1.0; drawMap(); };
+
+      // === 第一圈不停步快抓打點 ===
       window.quickAddStore = function(sideMode) {
         if (mode !== 'pass1') return;
         const d = getCorridorOffsetDist();
-        const radH = currentHeading * Math.PI / 180;
-        const radL = (currentHeading - 90) * Math.PI / 180;
-        const radR = (currentHeading + 90) * Math.PI / 180;
-
+        const radH = currentHeading * Math.PI / 180, radL = (currentHeading - 90) * Math.PI / 180, radR = (currentHeading + 90) * Math.PI / 180;
         let odx = 0, ody = 0;
         if (sideMode === 'left') { odx = d * Math.sin(radL); ody = d * Math.cos(radL); }
         else if (sideMode === 'right') { odx = d * Math.sin(radR); ody = d * Math.cos(radR); }
@@ -559,31 +717,32 @@
         else if (sideMode === 'front_6m') { odx = 6 * Math.sin(radH); ody = 6 * Math.cos(radH); }
 
         stores.push({
-          id: 'store_' + Date.now() + '_' + Math.floor(Math.random()*99),
-          isManual: false,
-          stepIndex: rawSteps.length,
-          offsetDx: odx, offsetDy: ody,
-          finalX: 0, finalY: 0,
-          mall: document.getElementById('mallName').value.trim(),
-          floor: getCurrentFloor(),
-          side: sideMode,
-          seqNo: stores.length + 1,
-          shopNo: '', nameCn: '', nameEn: '', category: '', remark: ''
+          id: 's_' + Date.now() + '_' + Math.floor(Math.random()*99), isManual: false,
+          stepIndex: rawSteps.length, offsetDx: odx, offsetDy: ody, finalX: 0, finalY: 0,
+          mall: document.getElementById('mallName').value.trim(), floor: getCurrentFloor(),
+          side: sideMode, seqNo: stores.length + 1, shopNo: '', nameCn: '', nameEn: '', category: '', remark: ''
         });
-
         if (navigator.vibrate) navigator.vibrate(25);
         document.getElementById('valStoreNum').innerText = stores.length;
-        drawMap();
-        renderStoreList();
+        drawMap(); renderStoreList();
       };
 
-      // === 分段直行比例滑桿 ===
+      // === 分段拉桿（修正：不再於 touchstart 重繪 DOM，保證可順暢拖動） ===
+      function highlightSegDom(segId) {
+        highlightedSegId = segId;
+        document.querySelectorAll('#segListContainer .seg-item').forEach(el => {
+          el.classList.toggle('active', parseInt(el.dataset.segId, 10) === segId);
+        });
+        drawMap();
+      }
+
       function renderSegmentSliders() {
         const container = document.getElementById('segListContainer');
         container.innerHTML = '';
         segments.forEach(seg => {
           const item = document.createElement('div');
           item.className = 'seg-item' + (highlightedSegId === seg.id ? ' active' : '');
+          item.dataset.segId = seg.id;
           item.innerHTML = `
             <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:2px;">
               <strong>Seg ${seg.id} (${seg.stepCount}步 / ${Math.round(seg.heading)}°)</strong>
@@ -592,21 +751,20 @@
             <input type="range" min="30" max="200" value="${Math.round(seg.scale * 100)}" style="width:100%;">
           `;
           const slider = item.querySelector('input');
-          slider.onfocus = slider.ontouchstart = slider.onmousedown = () => { highlightedSegId = seg.id; drawMap(); renderSegmentSliders(); };
-          slider.oninput = function() {
+          slider.addEventListener('pointerdown', () => highlightSegDom(seg.id));
+          slider.addEventListener('input', function() {
             seg.scale = parseFloat(this.value) / 100.0;
             document.getElementById(`segVal_${seg.id}`).innerText = this.value + '%';
-            highlightedSegId = seg.id;
-            drawMap();
-          };
+            highlightSegDom(seg.id);
+          });
           container.appendChild(item);
         });
       }
 
       ['rotSlider', 'scaleSlider', 'offXSlider', 'offYSlider'].forEach(id => {
-        document.getElementById(id).oninput = function() {
+        document.getElementById(id).oninput = () => {
           postRotationDeg = parseFloat(document.getElementById('rotSlider').value);
-          postScaleRatio = parseFloat(document.getElementById('scaleSlider').value) / 100.0;
+          postScaleRatio = parseFloat(document.getElementById('scaleSlider').value) / 100;
           postOffsetX = parseFloat(document.getElementById('offXSlider').value);
           postOffsetY = parseFloat(document.getElementById('offYSlider').value);
           document.getElementById('rotValue').innerText = postRotationDeg + '°';
@@ -615,110 +773,110 @@
         };
       });
 
-      document.getElementById('btnResetPost').onclick = function() {
+      document.getElementById('btnResetPost').onclick = () => {
         postRotationDeg = 0; postScaleRatio = 1.0; postOffsetX = 0; postOffsetY = 0;
         segments.forEach(s => s.scale = 1.0);
-        document.getElementById('rotSlider').value = 0;
-        document.getElementById('scaleSlider').value = 100;
-        document.getElementById('offXSlider').value = 0;
-        document.getElementById('offYSlider').value = 0;
-        document.getElementById('rotValue').innerText = '0°';
-        document.getElementById('scaleValue').innerText = '100%';
-        highlightedSegId = -1;
-        renderSegmentSliders();
+        document.getElementById('rotSlider').value = 0; document.getElementById('scaleSlider').value = 100;
+        document.getElementById('offXSlider').value = 0; document.getElementById('offYSlider').value = 0;
+        document.getElementById('rotValue').innerText = '0°'; document.getElementById('scaleValue').innerText = '100%';
+        highlightedSegId = -1; renderSegmentSliders(); drawMap();
+      };
+
+      // === 底部抽屜 Edit Sheet 與手動 X/Y 平移拉桿 ===
+      const storeSheet = document.getElementById('storeSheet');
+      const storeXSlider = document.getElementById('storeXSlider');
+      const storeYSlider = document.getElementById('storeYSlider');
+
+      function applyStoreXYPreview() {
+        const dx = parseFloat(storeXSlider.value), dy = parseFloat(storeYSlider.value);
+        document.getElementById('storeXVal').innerText = (editBaseX + dx).toFixed(1) + 'm';
+        document.getElementById('storeYVal').innerText = (editBaseY + dy).toFixed(1) + 'm';
+        if (editingStoreId) {
+          const s = stores.find(x => x.id === editingStoreId);
+          if (s) { s.isManual = true; s.finalX = editBaseX + dx; s.finalY = editBaseY + dy; drawMap(); }
+        } else if (pendingManualPos) {
+          pendingManualPos.x = editBaseX + dx; pendingManualPos.y = editBaseY + dy; drawMap();
+        }
+      }
+      storeXSlider.oninput = applyStoreXYPreview;
+      storeYSlider.oninput = applyStoreXYPreview;
+
+      window.editStore = function(id) {
+        const s = stores.find(x => x.id === id); if (!s) return;
+        editingStoreId = id; pendingManualPos = null;
+        editBaseX = s.finalX; editBaseY = s.finalY;
+        storeXSlider.value = 0; storeYSlider.value = 0;
+        document.getElementById('storeXVal').innerText = editBaseX.toFixed(1) + 'm';
+        document.getElementById('storeYVal').innerText = editBaseY.toFixed(1) + 'm';
+
+        document.getElementById('modalTitle').innerText = `編輯標記 #${s.seqNo}`;
+        document.getElementById('btnDeleteStore').style.display = 'inline-block';
+        document.getElementById('inputShopNo').value = s.shopNo || '';
+        document.getElementById('inputNameCn').value = s.nameCn || '';
+        document.getElementById('inputNameEn').value = s.nameEn || '';
+        document.getElementById('selectCategory').value = s.category || '';
+        document.getElementById('inputRemark').value = s.remark || '';
+        storeSheet.style.display = 'flex';
         drawMap();
       };
 
-      // === 地圖繪製與座標換算 ===
-      let lastMapScale = 1, lastMinX = 0, lastMaxX = 0, lastMinY = 0, lastMaxY = 0;
-
-      function toCanvasX(x) { return (canvas.width / 2) + panX + (x - (lastMinX + lastMaxX) / 2) * lastMapScale; }
-      function toCanvasY(y) { return (canvas.height / 2) + panY - (y - (lastMinY + lastMaxY) / 2) * lastMapScale; }
-      function fromCanvas(cx, cy) {
-        return {
-          x: (cx - canvas.width / 2 - panX) / lastMapScale + (lastMinX + lastMaxX) / 2,
-          y: -((cy - canvas.height / 2 - panY) / lastMapScale) + (lastMinY + lastMaxY) / 2
-        };
-      }
-
-      function drawMap() {
-        if (!ctx) return;
-        const pts = rebuildGeometry();
-        const tPts = pts.map(p => ({ ...transformPoint(p.x, p.y), segId: p.segId }));
-
-        let minX = 0, maxX = 0, minY = 0, maxY = 0;
-        tPts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
-        lastMinX = minX; lastMaxX = maxX; lastMinY = minY; lastMaxY = maxY;
-        const padding = 45;
-        lastMapScale = Math.min((canvas.width - padding * 2) / ((maxX - minX) || 10), (canvas.height - padding * 2) / ((maxY - minY) || 10)) * zoomFactor;
-
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = showOsmMap ? '#e5e5ea' : '#1c1c1e';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // 網格
-        ctx.strokeStyle = showOsmMap ? '#d1d1d6' : '#2c2c2e'; ctx.lineWidth = 1;
-        const g = 30 * zoomFactor;
-        for (let x = panX % g; x < canvas.width; x += g) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
-        for (let y = panY % g; y < canvas.height; y += g) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
-
-        // 分段畫軌跡 (高亮正在調整比例的路段)
-        for (let i = 1; i < tPts.length; i++) {
-          ctx.beginPath();
-          ctx.strokeStyle = (tPts[i].segId === highlightedSegId) ? '#ff3b30' : '#007aff';
-          ctx.lineWidth = (tPts[i].segId === highlightedSegId) ? 6 : 3.5;
-          ctx.moveTo(toCanvasX(tPts[i-1].x), toCanvasY(tPts[i-1].y));
-          ctx.lineTo(toCanvasX(tPts[i].x), toCanvasY(tPts[i].y));
-          ctx.stroke();
+      document.getElementById('btnCancelStore').onclick = () => { editingStoreId = null; pendingManualPos = null; storeSheet.style.display = 'none'; drawMap(); };
+      document.getElementById('btnDeleteStore').onclick = () => {
+        if (editingStoreId && confirm('確定刪除此標記？')) {
+          stores = stores.filter(s => s.id !== editingStoreId); editingStoreId = null;
+          storeSheet.style.display = 'none'; document.getElementById('valStoreNum').innerText = stores.length; drawMap(); renderStoreList();
         }
-
-        // 起點 (綠) 與終點 (藍)
-        if (tPts.length > 0) {
-          ctx.fillStyle = '#34c759'; ctx.beginPath(); ctx.arc(toCanvasX(tPts[0].x), toCanvasY(tPts[0].y), 7, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#007aff'; const endP = tPts[tPts.length - 1];
-          ctx.beginPath(); ctx.arc(toCanvasX(endP.x), toCanvasY(endP.y), 6, 0, Math.PI * 2); ctx.fill();
+      };
+      document.getElementById('btnSaveStore').onclick = () => {
+        if (editingStoreId) {
+          const s = stores.find(x => x.id === editingStoreId);
+          if (s) {
+            s.shopNo = document.getElementById('inputShopNo').value.trim();
+            s.nameCn = document.getElementById('inputNameCn').value.trim();
+            s.nameEn = document.getElementById('inputNameEn').value.trim();
+            s.category = document.getElementById('selectCategory').value;
+            s.remark = document.getElementById('inputRemark').value.trim();
+          }
+        } else if (pendingManualPos) {
+          stores.push({
+            id: 's_' + Date.now(), isManual: true, finalX: pendingManualPos.x, finalY: pendingManualPos.y,
+            mall: document.getElementById('mallName').value.trim(), floor: getCurrentFloor(), side: 'MANUAL', seqNo: stores.length + 1,
+            shopNo: document.getElementById('inputShopNo').value.trim(),
+            nameCn: document.getElementById('inputNameCn').value.trim(),
+            nameEn: document.getElementById('inputNameEn').value.trim(),
+            category: document.getElementById('selectCategory').value,
+            remark: document.getElementById('inputRemark').value.trim()
+          });
         }
+        editingStoreId = null; pendingManualPos = null;
+        storeSheet.style.display = 'none';
+        document.getElementById('valStoreNum').innerText = stores.length;
+        drawMap(); renderStoreList();
+      };
 
-        // 店鋪標記 (未填=橘色 / 已填=綠色)
-        stores.forEach(s => {
-          const tp = transformPoint(s.finalX, s.finalY);
-          const sx = toCanvasX(tp.x), sy = toCanvasY(tp.y);
-          const isFilled = !!(s.shopNo || s.nameCn || s.nameEn);
-          ctx.fillStyle = isFilled ? '#34c759' : '#ff9500';
-          ctx.beginPath(); ctx.arc(sx, sy, 7, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-          ctx.fillStyle = showOsmMap ? '#000' : '#fff';
-          ctx.font = 'bold 11px sans-serif';
-          ctx.fillText(isFilled ? `${s.shopNo} ${s.nameCn || s.nameEn}` : `#${s.seqNo}`, sx + 9, sy + 4);
-        });
-      }
-
-      // 第二圈：點擊標記編輯，或點擊空白處手動新增店鋪
       function handleCanvasTap(clientX, clientY) {
-        if (mode !== 'pass2') return;
         const rect = canvas.getBoundingClientRect();
         const cx = clientX - rect.left, cy = clientY - rect.top;
-
         for (let i = stores.length - 1; i >= 0; i--) {
           const tp = transformPoint(stores[i].finalX, stores[i].finalY);
-          if (Math.hypot(toCanvasX(tp.x) - cx, toCanvasY(tp.y) - cy) <= 18) {
-            editStore(stores[i].id);
-            return;
-          }
+          if (Math.hypot(toCanvasX(tp.x) - cx, toCanvasY(tp.y) - cy) <= 18) { editStore(stores[i].id); return; }
         }
-        // 未點到現有點 -> 手動新增
-        const worldT = fromCanvas(cx, cy);
-        const rawWorld = inverseTransformPoint(worldT.x, worldT.y);
-        pendingManualPos = rawWorld;
-        editingStoreId = null;
-        document.getElementById('modalTitle').innerText = '手動新增店鋪位置';
-        document.getElementById('btnDeleteStore').style.display = 'none';
-        ['inputShopNo', 'inputNameCn', 'inputNameEn', 'inputRemark'].forEach(id => document.getElementById(id).value = '');
-        document.getElementById('selectCategory').value = '';
-        document.getElementById('storeModal').style.display = 'flex';
+        if (mode === 'pass2') {
+          const rawWorld = inverseTransformPoint(fromCanvas(cx, cy).x, fromCanvas(cx, cy).y);
+          editingStoreId = null; pendingManualPos = { x: rawWorld.x, y: rawWorld.y };
+          editBaseX = rawWorld.x; editBaseY = rawWorld.y;
+          storeXSlider.value = 0; storeYSlider.value = 0;
+          document.getElementById('storeXVal').innerText = editBaseX.toFixed(1) + 'm';
+          document.getElementById('storeYVal').innerText = editBaseY.toFixed(1) + 'm';
+          document.getElementById('modalTitle').innerText = '手動新增店鋪';
+          document.getElementById('btnDeleteStore').style.display = 'none';
+          ['inputShopNo', 'inputNameCn', 'inputNameEn', 'inputRemark'].forEach(id => document.getElementById(id).value = '');
+          document.getElementById('selectCategory').value = '';
+          storeSheet.style.display = 'flex';
+        }
       }
 
-      // 手勢與點擊
+      // 畫布手勢
       canvas.addEventListener('mousedown', e => { isDragging = true; hasMoved = false; startMouseX = e.clientX - panX; startMouseY = e.clientY - panY; });
       window.addEventListener('mousemove', e => { if (!isDragging) return; hasMoved = true; panX = e.clientX - startMouseX; panY = e.clientY - startMouseY; drawMap(); });
       window.addEventListener('mouseup', e => { if (isDragging && !hasMoved) handleCanvasTap(e.clientX, e.clientY); isDragging = false; });
@@ -739,60 +897,10 @@
         isDragging = false; initialPinchDist = null;
       });
 
-      // === Modal 編輯與清單 ===
-      window.editStore = function(id) {
-        const s = stores.find(x => x.id === id); if (!s) return;
-        editingStoreId = id; pendingManualPos = null;
-        document.getElementById('modalTitle').innerText = `編輯標記 #${s.seqNo}`;
-        document.getElementById('btnDeleteStore').style.display = 'block';
-        document.getElementById('inputShopNo').value = s.shopNo || '';
-        document.getElementById('inputNameCn').value = s.nameCn || '';
-        document.getElementById('inputNameEn').value = s.nameEn || '';
-        document.getElementById('selectCategory').value = s.category || '';
-        document.getElementById('inputRemark').value = s.remark || '';
-        document.getElementById('storeModal').style.display = 'flex';
-      };
-
-      document.getElementById('btnCancelStore').onclick = () => document.getElementById('storeModal').style.display = 'none';
-      document.getElementById('btnDeleteStore').onclick = () => {
-        if (editingStoreId && confirm('確定刪除此標記？')) {
-          stores = stores.filter(s => s.id !== editingStoreId);
-          document.getElementById('storeModal').style.display = 'none';
-          drawMap(); renderStoreList();
-        }
-      };
-      document.getElementById('btnSaveStore').onclick = () => {
-        if (editingStoreId) {
-          const s = stores.find(x => x.id === editingStoreId);
-          if (s) {
-            s.shopNo = document.getElementById('inputShopNo').value.trim();
-            s.nameCn = document.getElementById('inputNameCn').value.trim();
-            s.nameEn = document.getElementById('inputNameEn').value.trim();
-            s.category = document.getElementById('selectCategory').value;
-            s.remark = document.getElementById('inputRemark').value.trim();
-          }
-        } else if (pendingManualPos) {
-          stores.push({
-            id: 'store_' + Date.now(), isManual: true,
-            finalX: pendingManualPos.x, finalY: pendingManualPos.y,
-            mall: document.getElementById('mallName').value.trim(),
-            floor: getCurrentFloor(), side: 'MANUAL', seqNo: stores.length + 1,
-            shopNo: document.getElementById('inputShopNo').value.trim(),
-            nameCn: document.getElementById('inputNameCn').value.trim(),
-            nameEn: document.getElementById('inputNameEn').value.trim(),
-            category: document.getElementById('selectCategory').value,
-            remark: document.getElementById('inputRemark').value.trim()
-          });
-        }
-        document.getElementById('storeModal').style.display = 'none';
-        document.getElementById('valStoreNum').innerText = stores.length;
-        drawMap(); renderStoreList();
-      };
-
       function renderStoreList() {
         const c = document.getElementById('storeListContainer');
         document.getElementById('storeCount').innerText = stores.length;
-        if (stores.length === 0) { c.innerHTML = '<div style="text-align:center;color:#999;padding:15px;">暫無店舖記錄</div>'; return; }
+        if (stores.length === 0) { c.innerHTML = '<div style="text-align:center;color:#999;padding:12px;font-size:12px;">暫無記錄</div>'; return; }
         c.innerHTML = '';
         stores.forEach(s => {
           const isFilled = !!(s.shopNo || s.nameCn || s.nameEn);
@@ -805,27 +913,17 @@
         });
       }
 
-      document.getElementById('btnGps').onclick = function() {
-        if (!ensureMallName()) return;
-        navigator.geolocation.getCurrentPosition(pos => {
-          startGps.lat = pos.coords.latitude; startGps.lng = pos.coords.longitude;
-          this.innerText = '✓ GPS 已定位'; this.style.background = '#34c759';
-        }, () => alert('GPS 定位超時，使用預設原點'), { enableHighAccuracy: true, timeout: 8000 });
-      };
-      document.getElementById('btnToggleOsm').onclick = function() { showOsmMap = !showOsmMap; this.innerText = showOsmMap ? '🗺️ 關閉底圖' : '🗺️ 開啟底圖'; drawMap(); };
-      document.getElementById('btnResetView').onclick = () => { panX = 0; panY = 0; zoomFactor = 1.0; drawMap(); };
-
+      // === 匯出 CSV / GPX ===
       function downloadFile(content, fileName, mimeType) {
         const blob = new Blob([content], { type: mimeType });
         const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName;
         document.body.appendChild(a); a.click(); document.body.removeChild(a);
       }
-
-      document.getElementById('btnExportCsv').onclick = function() {
+      document.getElementById('menuExport').onclick = () => {
+        menuDropdown.style.display = 'none';
         const pts = rebuildGeometry();
         const mall = document.getElementById('mallName').value.trim() || 'Mall';
         const floor = getCurrentFloor(), ts = startTimestampStr || generateTimestamp();
-
         if (stores.length > 0) {
           const rows = ['Seq,Mall,Floor,Shop_No,Name_CN,Name_EN,Category,Remark,Side,Manual,Adj_X_m,Adj_Y_m,Lat,Lng'];
           stores.forEach(s => {
@@ -836,7 +934,6 @@
           });
           downloadFile('\uFEFF' + rows.join('\n'), `${mall}_${floor}_stores_${ts}.csv`, 'text/csv;charset=utf-8;');
         }
-
         if (pts.length > 1) {
           const trkpts = pts.map(p => {
             const tp = transformPoint(p.x, p.y);
@@ -848,9 +945,13 @@
         }
       };
 
-      canvas.width = canvas.offsetWidth || 320;
-      canvas.height = canvas.offsetHeight || 340;
-      drawMap();
+      function resizeCanvas() {
+        canvas.width = canvas.offsetWidth || window.innerWidth;
+        canvas.height = canvas.offsetHeight || Math.round(window.innerHeight * 0.55);
+        drawMap();
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
     });
   </script>
 </body>
