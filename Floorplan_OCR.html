@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>商場兩圈式軌跡與店鋪標記 (含一鍵OCR)</title>
+  <title>商場兩圈式軌跡與店鋪標記 (v4 3x Zoom + OCR保護)</title>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
@@ -12,9 +12,9 @@
       background: #f2f2f7; color: #1c1c1e; display: flex; flex-direction: column;
     }
 
-    /* 上半部：固定地圖區 (52% 螢幕高度) */
+    /* 上半部：固定地圖區 (50% 螢幕高度) */
     #map-section {
-      position: relative; width: 100%; height: 52dvh; flex-shrink: 0;
+      position: relative; width: 100%; height: 50dvh; flex-shrink: 0;
       background: #1c1c1e; overflow: hidden; touch-action: none;
     }
     canvas { display: block; width: 100%; height: 100%; cursor: grab; }
@@ -35,9 +35,10 @@
     /* 迷你鏡頭預覽 */
     #miniCamWrap {
       display: none; position: absolute; bottom: 8px; right: 8px; z-index: 12;
-      background: rgba(0,0,0,0.75); padding: 3px; border-radius: 8px; text-align: center;
+      background: rgba(0,0,0,0.78); padding: 3px; border-radius: 8px; text-align: center;
     }
-    #camVideo { width: 72px; height: 54px; object-fit: cover; border-radius: 5px; display: block; background: #000; }
+    #camVideo { width: 84px; height: 63px; object-fit: cover; border-radius: 5px; display: block; background: #000; transition: transform 0.2s; }
+    #camVideo.zoomed { transform: scale(2.2); transform-origin: center center; }
     #miniFlowTxt { color: #fff; font-size: 9px; margin-top: 2px; }
 
     .top-right-group {
@@ -54,7 +55,7 @@
     #menuDropdown {
       display: none; position: absolute; top: 48px; right: 10px; z-index: 30;
       background: rgba(255,255,255,0.97); border-radius: 12px; padding: 8px;
-      width: 215px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); backdrop-filter: blur(10px);
+      width: 220px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); backdrop-filter: blur(10px);
       flex-direction: column; gap: 6px;
     }
     #menuDropdown button {
@@ -110,7 +111,7 @@
 
     /* 底部抽屜 Edit Sheet（不遮擋上半部地圖） */
     #storeSheet {
-      display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 48dvh;
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 50dvh;
       background: #fff; border-top-left-radius: 16px; border-top-right-radius: 16px;
       box-shadow: 0 -4px 24px rgba(0,0,0,0.22); z-index: 80;
       flex-direction: column; padding: 10px 12px 16px 12px;
@@ -261,7 +262,7 @@
     </div>
   </div>
 
-  <!-- 底部抽屜：編輯店鋪（含一鍵 OCR + 單一整合分類選單 + X/Y 微調） -->
+  <!-- 底部抽屜：編輯店鋪（含一鍵 3x Zoom + OCR 保護不覆蓋 + 單一整合分類選單 + X/Y 微調） -->
   <div id="storeSheet">
     <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; border-bottom:1px solid #e5e5ea;">
       <strong id="modalTitle" style="font-size:14px;">編輯店鋪資料</strong>
@@ -275,8 +276,11 @@
       <!-- 一鍵 OCR 辨識工具列 -->
       <div class="ocr-box">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-          <label style="margin:0; color:#b85d00;">📷 一鍵 OCR 鏡頭辨識 (對準招牌按制)</label>
-          <span id="ocrStatus" style="font-size:10px; color:#666;">就緒</span>
+          <label style="margin:0; color:#b85d00;">📷 一鍵 OCR (只填空白，點候選才覆蓋)</label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btnZoom3x" class="small" style="background:#1c1c1e; padding:3px 8px;">🔍 3x Zoom</button>
+            <span id="ocrStatus" style="font-size:10px; color:#666;">就緒</span>
+          </div>
         </div>
         <div class="grid-4">
           <button type="button" class="ocr-btn" onclick="runCameraOcr('auto')">⚡ Auto</button>
@@ -408,14 +412,38 @@
         return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
       }
 
-      // === 鏡頭 + 光流引擎 ===
+      // === 鏡頭 + 光流引擎 + 3x Zoom ===
       let isCamRunning = false, camStream = null, prevGray = null, flowTimer = null;
-      let opticalFlowSpeed = 0, isVisualReliable = false;
+      let opticalFlowSpeed = 0, isVisualReliable = false, camZoom = 1;
       const FLOW_W = 64, FLOW_H = 48;
       const flowCtx = document.getElementById('flowCanvas').getContext('2d', { willReadFrequently: true });
       const ocrCanvas = document.getElementById('ocrCanvas');
       const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
       const camVideo = document.getElementById('camVideo');
+
+      async function applyCamZoom(z) {
+        camZoom = z;
+        const btn = document.getElementById('btnZoom3x');
+        if (btn) {
+          btn.style.background = (z > 1) ? '#ff3b30' : '#1c1c1e';
+          btn.innerText = (z > 1) ? '🔍 3x ON' : '🔍 3x Zoom';
+        }
+        camVideo.classList.toggle('zoomed', z > 1);
+        if (!camStream) return;
+        const track = camStream.getVideoTracks()[0];
+        if (track && track.getCapabilities) {
+          const caps = track.getCapabilities();
+          if (caps.zoom) {
+            const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
+            try { await track.applyConstraints({ advanced: [{ zoom: clamped }] }); } catch (_) {}
+          }
+        }
+      }
+
+      document.getElementById('btnZoom3x').onclick = async () => {
+        if (!isCamRunning) await startCamera(false);
+        await applyCamZoom(camZoom > 1 ? 1 : 3);
+      };
 
       function computeFlow() {
         if (!isCamRunning || camVideo.readyState < 2) return;
@@ -460,6 +488,7 @@
           isCamRunning = true; prevGray = null;
           document.getElementById('miniCamWrap').style.display = 'block';
           flowTimer = setInterval(computeFlow, 100);
+          if (camZoom > 1) await applyCamZoom(camZoom);
           return true;
         } catch (err) {
           if (!silent) alert('無法開啟鏡頭 (需 HTTPS): ' + err.message);
@@ -479,7 +508,19 @@
         if (isCamRunning) stopCamera(); else startCamera(false);
       };
 
-      // === 一鍵 OCR 辨識引擎 (Tesseract.js) ===
+      // === 一鍵 OCR 辨識引擎 (Tesseract.js + 保護已填欄位) ===
+      function isNoiseLine(line) {
+        const cleaned = line.replace(/\s+/g, '');
+        if (cleaned.length < 2) return true;
+        const symCount = (cleaned.match(/[^0-9A-Za-z\u4e00-\u9fff&-/.]/g) || []).length;
+        return symCount / cleaned.length > 0.35;
+      }
+
+      function setIfEmpty(inputId, val) {
+        const el = document.getElementById(inputId);
+        if (el && !el.value.trim() && val) el.value = val;
+      }
+
       window.runCameraOcr = async function(ocrMode) {
         const statusEl = document.getElementById('ocrStatus');
         const chipsEl = document.getElementById('ocrChips');
@@ -489,95 +530,98 @@
           statusEl.innerText = '正在開啟鏡頭...';
           const ok = await startCamera(false);
           if (!ok) { statusEl.innerText = '鏡頭未開'; return; }
-          await new Promise(r => setTimeout(r, 400));
+          await new Promise(r => setTimeout(r, 350));
         }
 
         if (typeof Tesseract === 'undefined') {
-          statusEl.innerText = 'OCR 引擎未載入(需聯網)';
+          statusEl.innerText = 'OCR 未載入(需聯網)';
           return;
         }
 
         const buttons = document.querySelectorAll('.ocr-btn');
         buttons.forEach(b => b.disabled = true);
-        statusEl.innerText = '擷取與辨識中...';
+        statusEl.innerText = '辨識中...';
 
         try {
-          // 擷取畫面中央 75% x 50% 區域（對準招牌，避開干擾）
           const vw = camVideo.videoWidth || 1280;
           const vh = camVideo.videoHeight || 720;
-          const sx = Math.round(vw * 0.12), sy = Math.round(vh * 0.25);
-          const sw = Math.round(vw * 0.76), sh = Math.round(vh * 0.50);
-          const tw = Math.min(800, sw), th = Math.round(sh * (tw / sw));
+          const track = camStream?.getVideoTracks?.()[0];
+          const hwZoom = !!(track?.getCapabilities?.().zoom);
+          const cropRatio = (camZoom > 1 && !hwZoom) ? 0.34 : 0.58;
+          const sw = Math.round(vw * cropRatio);
+          const sh = Math.round(vh * cropRatio * 0.62);
+          const sx = Math.round((vw - sw) / 2);
+          const sy = Math.round((vh - sh) / 2);
 
+          const tw = 1100;
+          const th = Math.max(300, Math.round(sh * (tw / sw)));
           ocrCanvas.width = tw; ocrCanvas.height = th;
           ocrCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, tw, th);
 
-          // 簡易灰階 + 對比增強
           const img = ocrCtx.getImageData(0, 0, tw, th);
           const d = img.data;
           for (let i = 0; i < d.length; i += 4) {
-            let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-            g = Math.max(0, Math.min(255, (g - 128) * 1.35 + 128));
+            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
             d[i] = d[i + 1] = d[i + 2] = g;
           }
           ocrCtx.putImageData(img, 0, 0);
 
-          let lang = 'eng';
-          let opts = {};
-          if (ocrMode === 'chi') lang = 'chi_tra';
-          else if (ocrMode === 'auto') lang = 'eng+chi_tra';
-          else if (ocrMode === 'shopno') {
-            lang = 'eng';
-            opts = { tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-/. ' };
-          }
-
-          const { data } = await Tesseract.recognize(ocrCanvas, lang, opts);
-          const lines = (data.text || '').split('\n').map(l => l.trim()).filter(l => l.length >= 2);
-
-          if (lines.length === 0) {
-            statusEl.innerText = '未認出文字，請靠近一點再試';
-            return;
-          }
-
-          // 自動填入邏輯
-          const shopNoRegex = /\b([A-Za-z]{0,2}\d{1,2}[-/]?[A-Za-z0-9]{1,4})\b/;
+          const shopNoRegex = /\b([A-Za-z]{0,2}\d{1,3}[-/]?[A-Za-z0-9]{1,4})\b/;
           const cjkRegex = /[\u4e00-\u9fff]{2,}/;
-          const engRegex = /[A-Za-z][A-Za-z0-9\s&'.-]{2,}/;
+          const engRegex = /[A-Za-z][A-Za-z0-9\s&'.-]{1,}/;
 
-          let filledShop = false, filledCn = false, filledEn = false;
+          let lines = [];
+          if (ocrMode === 'shopno') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'eng', {
+              tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/'
+            });
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const m = lines.join(' ').match(shopNoRegex);
+            if (m) setIfEmpty('inputShopNo', m[1].toUpperCase());
+          } else if (ocrMode === 'chi') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'chi_tra');
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const cn = lines.find(l => cjkRegex.test(l));
+            if (cn) setIfEmpty('inputNameCn', cn.replace(/\s+/g, ''));
+          } else if (ocrMode === 'eng') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'eng');
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const en = lines.find(l => engRegex.test(l) && !/^\d+$/.test(l));
+            if (en) setIfEmpty('inputNameEn', en);
+          } else {
+            const [rEng, rChi] = await Promise.all([
+              Tesseract.recognize(ocrCanvas, 'eng'),
+              Tesseract.recognize(ocrCanvas, 'chi_tra')
+            ]);
+            const engLines = (rEng.data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const chiLines = (rChi.data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            lines = [...new Set([...chiLines, ...engLines])];
 
-          lines.forEach(line => {
-            if ((ocrMode === 'shopno' || ocrMode === 'auto') && !filledShop) {
-              const m = line.match(shopNoRegex);
-              if (m && /\d/.test(m[1])) {
-                document.getElementById('inputShopNo').value = m[1].toUpperCase();
-                filledShop = true;
-              }
-            }
-            if ((ocrMode === 'chi' || ocrMode === 'auto') && !filledCn && cjkRegex.test(line)) {
-              document.getElementById('inputNameCn').value = line.replace(/\s+/g, '');
-              filledCn = true;
-            }
-            if ((ocrMode === 'eng' || ocrMode === 'auto') && !filledEn && engRegex.test(line) && !/^\d+$/.test(line)) {
-              document.getElementById('inputNameEn').value = line;
-              filledEn = true;
-            }
-          });
+            const mShop = engLines.join(' ').match(shopNoRegex);
+            if (mShop && /\d/.test(mShop[1])) setIfEmpty('inputShopNo', mShop[1].toUpperCase());
+            const cn = chiLines.find(l => cjkRegex.test(l));
+            if (cn) setIfEmpty('inputNameCn', cn.replace(/\s+/g, ''));
+            const en = engLines.find(l => engRegex.test(l) && !/^\d+$/.test(l));
+            if (en) setIfEmpty('inputNameEn', en);
+          }
 
-          // 產生候選字詞膠囊，點一下即可快速套用
-          lines.slice(0, 6).forEach(line => {
+          lines.slice(0, 8).forEach(line => {
             const chip = document.createElement('span');
             chip.className = 'ocr-chip';
             chip.innerText = line;
             chip.onclick = () => {
-              if (ocrMode === 'shopno') document.getElementById('inputShopNo').value = line.toUpperCase();
-              else if (ocrMode === 'chi' || cjkRegex.test(line)) document.getElementById('inputNameCn').value = line.replace(/\s+/g, '');
-              else document.getElementById('inputNameEn').value = line;
+              if (ocrMode === 'shopno' || (shopNoRegex.test(line) && !cjkRegex.test(line) && line.length <= 8)) {
+                document.getElementById('inputShopNo').value = line.toUpperCase();
+              } else if (cjkRegex.test(line)) {
+                document.getElementById('inputNameCn').value = line.replace(/\s+/g, '');
+              } else {
+                document.getElementById('inputNameEn').value = line;
+              }
             };
             chipsEl.appendChild(chip);
           });
 
-          statusEl.innerText = `完成 (${lines.length} 筆候選)`;
+          statusEl.innerText = lines.length ? `完成 (${Math.min(lines.length, 8)} 筆)` : '未認出有效文字';
         } catch (err) {
           statusEl.innerText = '辨識失敗';
         } finally {
@@ -1053,7 +1097,7 @@
 
       function resizeCanvas() {
         canvas.width = canvas.offsetWidth || window.innerWidth;
-        canvas.height = canvas.offsetHeight || Math.round(window.innerHeight * 0.52);
+        canvas.height = canvas.offsetHeight || Math.round(window.innerHeight * 0.50);
         drawMap();
       }
       window.addEventListener('resize', resizeCanvas);
@@ -1062,3 +1106,4 @@
   </script>
 </body>
 </html>
+正在顯示Floorplan_2Pass_v4.html。
