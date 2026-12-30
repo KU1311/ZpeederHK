@@ -1,0 +1,1161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Mall 2-Pass Trajectory & Store Marker (v5)</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+      background: #f2f2f7; color: #1c1c1e; display: flex; flex-direction: column;
+    }
+
+    /* Top: Fixed Map (50% viewport height) */
+    #map-section {
+      position: relative; width: 100%; height: 50dvh; flex-shrink: 0;
+      background: #1c1c1e; overflow: hidden; touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+
+    .top-left-hud {
+      position: absolute; top: 10px; left: 10px; z-index: 15;
+      display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+    }
+    .hud-pill {
+      background: rgba(0,0,0,0.68); color: #fff; padding: 4px 10px; border-radius: 14px;
+      font-size: 11px; font-weight: 600; backdrop-filter: blur(4px); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .hud-dot { width: 8px; height: 8px; border-radius: 50%; background: #8e8e93; display: inline-block; }
+    .hud-dot.pass1 { background: #ff3b30; }
+    .hud-dot.pass2 { background: #34c759; }
+
+    /* Mini Camera Preview */
+    #miniCamWrap {
+      display: none; position: absolute; bottom: 8px; right: 8px; z-index: 12;
+      background: rgba(0,0,0,0.78); padding: 3px; border-radius: 8px; text-align: center;
+    }
+    #camVideo { width: 84px; height: 63px; object-fit: cover; border-radius: 5px; display: block; background: #000; transition: transform 0.2s; }
+    #camVideo.zoomed { transform: scale(2.2); transform-origin: center center; }
+    #miniFlowTxt { color: #fff; font-size: 9px; margin-top: 2px; }
+
+    .top-right-group {
+      position: absolute; top: 10px; right: 10px; z-index: 25; display: flex; gap: 6px; align-items: center;
+    }
+    .fab-btn {
+      background: rgba(0, 122, 255, 0.92); color: #fff; border: none; border-radius: 20px;
+      padding: 8px 12px; font-size: 12px; font-weight: bold; box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+      cursor: pointer; backdrop-filter: blur(4px);
+    }
+    .fab-btn.danger { background: rgba(255, 59, 48, 0.92); }
+    .fab-btn.dark { background: rgba(28, 28, 30, 0.85); }
+
+    #menuDropdown {
+      display: none; position: absolute; top: 48px; right: 10px; z-index: 30;
+      background: rgba(255,255,255,0.97); border-radius: 12px; padding: 8px;
+      width: 240px; box-shadow: 0 6px 24px rgba(0,0,0,0.25); backdrop-filter: blur(10px);
+      flex-direction: column; gap: 6px;
+    }
+    #menuDropdown button {
+      width: 100%; padding: 10px 12px; font-size: 13px; font-weight: 600; border: none;
+      border-radius: 8px; text-align: left; cursor: pointer; color: #fff; background: #007aff;
+    }
+    #menuDropdown button.secondary { background: #34c759; }
+    #menuDropdown button.danger { background: #ff3b30; }
+    #menuDropdown button.purple { background: #5856d6; }
+    #menuDropdown button.warning { background: #ff9500; }
+    #menuDropdown button.gray { background: #636366; }
+
+    /* Bottom: Scrollable Controls */
+    #controls-section {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 10px 10px 24px 10px; background: #f2f2f7;
+    }
+
+    .card { background: #fff; border-radius: 12px; padding: 10px; margin-bottom: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 5px; }
+
+    label { font-size: 11px; color: #666; font-weight: bold; display: block; margin-bottom: 3px; }
+    input, select { width: 100%; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 13px; background: #fff; }
+    button.small { padding: 5px 10px; font-size: 11px; border: none; border-radius: 6px; background: #007aff; color: #fff; font-weight: bold; cursor: pointer; }
+
+    .quick-add-btn {
+      background: #ff9500; color: #fff; padding: 12px 4px; font-size: 13px; font-weight: bold;
+      border-radius: 8px; border: none; cursor: pointer; text-align: center;
+    }
+    .quick-add-btn:active { transform: scale(0.95); }
+    .quick-add-btn:disabled { background: #b0b0b8; opacity: 0.55; }
+
+    .status-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; font-size: 10px; color: #555; text-align: center; margin-bottom: 8px; }
+    .status-bar div { background: #fff; padding: 5px 2px; border-radius: 6px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+
+    .slider-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; }
+    .slider-row input[type=range] { flex: 1; }
+    .seg-item { background: #f8faff; border: 1px solid #cce2ff; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; transition: border-color 0.15s, background 0.15s; }
+    .seg-item.active { border-color: #ff3b30; background: #fff2f2; }
+
+    .dropdown-toggle-btn {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      background: #eef6ff; color: #007aff; border: 1px solid #b3d4ff; border-radius: 10px;
+      padding: 9px 12px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px;
+    }
+
+    .store-item { background: #f8f9fa; border: 1px solid #e5e5ea; border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; font-size: 12px; cursor: pointer; }
+    .store-item.empty { border-left: 4px solid #ff9500; }
+    .store-item.filled { border-left: 4px solid #34c759; }
+    .store-item header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 2px; }
+
+    .modal-center {
+      display: flex; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+      z-index: 100; justify-content: center; align-items: center; padding: 16px;
+    }
+    .modal-box { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 360px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+
+    /* Bottom Drawer: Edit Sheet */
+    #storeSheet {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; height: 50dvh;
+      background: #fff; border-top-left-radius: 16px; border-top-right-radius: 16px;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.22); z-index: 80;
+      flex-direction: column; padding: 10px 12px 16px 12px;
+    }
+    #storeSheet .sheet-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-top: 6px; }
+    .xy-box { background: #eef6ff; border: 1px solid #b3d4ff; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+
+    /* One-tap OCR Box */
+    .ocr-box { background: #fff8ee; border: 1px solid #ffd599; border-radius: 8px; padding: 8px; margin-bottom: 8px; }
+    .ocr-btn {
+      padding: 7px 4px; font-size: 11px; font-weight: bold; border: none; border-radius: 6px;
+      color: #fff; background: #ff9500; cursor: pointer;
+    }
+    .ocr-btn.chi { background: #e85d04; }
+    .ocr-btn.eng { background: #007aff; }
+    .ocr-btn.num { background: #5856d6; }
+    .ocr-btn:disabled { background: #b0b0b8; }
+    .ocr-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .ocr-chip {
+      background: #fff; border: 1px solid #ff9500; color: #b85d00; border-radius: 12px;
+      padding: 3px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .ocr-chip:active { background: #ff9500; color: #fff; }
+  </style>
+</head>
+<body>
+
+  <!-- Top: Fixed Map -->
+  <div id="map-section">
+    <canvas id="mapCanvas"></canvas>
+
+    <div class="top-left-hud">
+      <div class="hud-pill"><span id="hudDot" class="hud-dot"></span><span id="hudModeTxt">Idle</span> | <span id="hudMallTxt">Unset</span></div>
+      <div class="hud-pill">Loop Err: <strong id="valLoopErr" style="color:#ff9500;">0.00m</strong> | Heading: <strong id="valHeading">0</strong>°</div>
+    </div>
+
+    <div class="top-right-group">
+      <button class="fab-btn danger" id="btnSplitSeg" type="button" style="display:none;">✂️ Split Corner</button>
+      <button class="fab-btn dark" id="btnResetView" type="button">🎯</button>
+      <button class="fab-btn" id="btnMenu" type="button">☰ Menu</button>
+    </div>
+
+    <div id="menuDropdown">
+      <button id="menuStartPass1" type="button" class="secondary">▶ Start Pass 1 (GPS + Cam)</button>
+      <button id="menuTogglePass2" type="button" class="purple">✎ Toggle Pass 2 (Edit / Add)</button>
+      <button id="menuToggleOsm" type="button">🗺️ Show OSM Map</button>
+      <button id="menuToggleCam" type="button" class="warning">📷 Toggle Camera (Flow + OCR)</button>
+      <button id="menuExport" type="button" class="secondary">📥 Export CSV / GPX</button>
+      <button id="menuSettings" type="button" class="gray">⚙️ Mall / Floor Settings</button>
+    </div>
+
+    <div id="miniCamWrap">
+      <video id="camVideo" playsinline autoplay muted></video>
+      <div id="miniFlowTxt">Flow: 0.0</div>
+    </div>
+    <canvas id="flowCanvas" width="64" height="48" style="display:none;"></canvas>
+    <canvas id="ocrCanvas" style="display:none;"></canvas>
+  </div>
+
+  <!-- Bottom: Controls -->
+  <div id="controls-section">
+    <div class="status-bar">
+      <div>Steps<br><strong id="valSteps">0</strong></div>
+      <div>Dist<br><strong id="valDistance" style="color:#007aff;">0.0</strong>m</div>
+      <div>Segs<br><strong id="valSegCount" style="color:#ff3b30;">0</strong></div>
+      <div>Pins<br><strong id="valStoreNum">0</strong></div>
+      <div>GPS<br><strong id="valGpsState" style="color:#8e8e93;">Default</strong></div>
+    </div>
+
+    <div class="card" id="quickAddCard">
+      <label>Pass 1 Quick Capture (Tap to drop pin without modal)</label>
+      <div class="grid-3" style="margin-bottom:6px;">
+        <button type="button" class="quick-add-btn" id="btnAddLf" disabled onclick="quickAddStore('left_front')">👈 Front-L (+4m)</button>
+        <button type="button" class="quick-add-btn" id="btnAddF6" disabled onclick="quickAddStore('front_6m')">🎯 Front (+6m)</button>
+        <button type="button" class="quick-add-btn" id="btnAddRf" disabled onclick="quickAddStore('right_front')">👉 Front-R (+4m)</button>
+      </div>
+      <div class="grid-3">
+        <button type="button" class="quick-add-btn" id="btnAddL" disabled onclick="quickAddStore('left')">👈 Left</button>
+        <button type="button" class="quick-add-btn" id="btnAddC" disabled onclick="quickAddStore('front')">🎯 Front</button>
+        <button type="button" class="quick-add-btn" id="btnAddR" disabled onclick="quickAddStore('right')">👉 Right</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Straight-Segment Calibration Dropdown -->
+    <div id="postPanelWrap" style="display:none;">
+      <button type="button" class="dropdown-toggle-btn" id="btnTogglePostPanel" aria-expanded="false">
+        <span>🛠️ Straight-Segment & Loop Calibration</span>
+        <span id="postPanelChevron">▾</span>
+      </button>
+      <div class="card" id="postPanel" style="display:none; background:#eef6ff; border:1px solid #b3d4ff;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong style="font-size:12px; color:#007aff;">Global & Segment Adjustments</strong>
+          <button class="small" id="btnResetPost" type="button">Reset All</button>
+        </div>
+        <div class="slider-row">
+          <label style="width:62px; margin:0;">Rotate</label>
+          <input type="range" id="rotSlider" min="-180" max="180" value="0">
+          <span id="rotValue" style="width:38px; text-align:right; font-weight:bold;">0°</span>
+        </div>
+        <div class="slider-row">
+          <label style="width:62px; margin:0;">Scale</label>
+          <input type="range" id="scaleSlider" min="30" max="300" value="100">
+          <span id="scaleValue" style="width:42px; text-align:right; font-weight:bold;">100%</span>
+        </div>
+        <div class="slider-row">
+          <label style="width:62px; margin:0;">Offset X/Y</label>
+          <input type="range" id="offXSlider" min="-80" max="80" value="0" step="0.5">
+          <input type="range" id="offYSlider" min="-80" max="80" value="0" step="0.5">
+        </div>
+        <label style="color:#ff3b30; margin-top:4px;">Straight-segment scale (cascades to following segments):</label>
+        <div id="segListContainer"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <label>Recorded Stores (<span id="storeCount">0</span>) — Tap empty map in Pass 2 to add</label>
+      <div id="storeListContainer">
+        <div style="text-align:center; color:#999; padding:12px; font-size:12px;">No records yet</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Setup Modal -->
+  <div class="modal-center" id="setupModal">
+    <div class="modal-box">
+      <h3 style="margin:0 0 12px 0; font-size:17px; text-align:center;">🏬 Mall Survey Setup</h3>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div>
+          <label>Mall Name <span style="color:red;">*</span></label>
+          <input type="text" id="mallName" placeholder="e.g. Chungking Station Cke">
+        </div>
+        <div class="grid-2">
+          <div>
+            <label>Floor</label>
+            <input type="text" id="floorInput" value="2F" placeholder="e.g. G, L1">
+          </div>
+          <div>
+            <label>Corridor Width</label>
+            <select id="corridorSizeSelect">
+              <option value="2" selected>Small (2m)</option>
+              <option value="4">Large (4m)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label>Step Sensitivity</label>
+          <select id="stepKSelect">
+            <option value="0.38">🐢 Slow (over-counting)</option>
+            <option value="0.45" selected>🚶 Standard (default)</option>
+            <option value="0.52">🐇 Fast (under-counting)</option>
+          </select>
+        </div>
+        <button id="btnConfirmSetup" type="button" style="width:100%; padding:12px; border:none; border-radius:8px; background:#007aff; color:#fff; font-weight:bold; font-size:14px; margin-top:4px; cursor:pointer;">Confirm & Open Map</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Drawer: Edit Store -->
+  <div id="storeSheet">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:6px; border-bottom:1px solid #e5e5ea;">
+      <strong id="modalTitle" style="font-size:14px;">Edit Store</strong>
+      <div style="display:flex; gap:6px;">
+        <button id="btnDeleteStore" type="button" class="small" style="background:#ff3b30; display:none;">Delete</button>
+        <button id="btnCancelStore" type="button" class="small" style="background:#8e8e93;">Cancel</button>
+        <button id="btnSaveStore" type="button" class="small" style="background:#34c759;">Save</button>
+      </div>
+    </div>
+    <div class="sheet-body">
+      <!-- One-tap OCR Toolbar -->
+      <div class="ocr-box">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+          <label style="margin:0; color:#b85d00;">📷 One-Tap OCR (Empty only; tap chip to replace)</label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button type="button" id="btnZoom3x" class="small" style="background:#1c1c1e; padding:3px 8px;">🔍 3x Zoom</button>
+            <span id="ocrStatus" style="font-size:10px; color:#666;">Ready</span>
+          </div>
+        </div>
+        <div class="grid-4">
+          <button type="button" class="ocr-btn" onclick="runCameraOcr('auto')">⚡ Auto</button>
+          <button type="button" class="ocr-btn chi" onclick="runCameraOcr('chi')">CN Name</button>
+          <button type="button" class="ocr-btn eng" onclick="runCameraOcr('eng')">EN Name</button>
+          <button type="button" class="ocr-btn num" onclick="runCameraOcr('shopno')">Shop No</button>
+        </div>
+        <div id="ocrChips" class="ocr-chips"></div>
+      </div>
+
+      <!-- Manual X/Y Fine Tune -->
+      <div class="xy-box">
+        <div class="slider-row" style="margin-bottom:4px;">
+          <label style="width:55px; margin:0; color:#007aff;">Manual X</label>
+          <input type="range" id="storeXSlider" min="-50" max="50" step="0.2" value="0">
+          <span id="storeXVal" style="width:44px; text-align:right; font-weight:bold;">0.0m</span>
+        </div>
+        <div class="slider-row" style="margin-bottom:0;">
+          <label style="width:55px; margin:0; color:#007aff;">Manual Y</label>
+          <input type="range" id="storeYSlider" min="-50" max="50" step="0.2" value="0">
+          <span id="storeYVal" style="width:44px; text-align:right; font-weight:bold;">0.0m</span>
+        </div>
+      </div>
+
+      <!-- Combined Category Dropdown -->
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label>Shop No.</label>
+          <input type="text" id="inputShopNo" placeholder="e.g. 2-101">
+        </div>
+        <div>
+          <label>Category (incl. Retail Subcategories)</label>
+          <select id="selectCategoryCombined">
+            <option value="">-- Select Category --</option>
+            <optgroup label="Retail (Subcategories)">
+              <option value="Retail|Food, Supermarket & Daily Goods">Retail > Food, Supermarket & Daily Goods</option>
+              <option value="Retail|Fashion, Footwear & Accessories">Retail > Fashion, Footwear & Accessories</option>
+              <option value="Retail|Beauty, Baby & Personal Care">Retail > Beauty, Baby & Personal Care</option>
+              <option value="Retail|Specialty, Culture & Leisure">Retail > Specialty, Culture & Leisure</option>
+              <option value="Retail|Sports, Outdoor & Pets/Aquatics">Retail > Sports, Outdoor & Pets/Aquatics</option>
+              <option value="Retail|Electronics, AV & Appliances">Retail > Electronics, AV & Appliances</option>
+              <option value="Retail|Home, Living & Hardware">Retail > Home, Living & Hardware</option>
+              <option value="Retail|Vehicles & Auto Parts">Retail > Vehicles & Auto Parts</option>
+              <option value="Retail|Other">Retail > Other</option>
+            </optgroup>
+            <optgroup label="Other Categories">
+              <option value="Dining|">Dining</option>
+              <option value="Transit|">Transit</option>
+              <option value="Beauty & Personal Services|">Beauty & Personal Services</option>
+              <option value="Banking & Finance|">Banking & Finance</option>
+              <option value="Travel|">Travel</option>
+              <option value="Telecom|">Telecom</option>
+              <option value="Real Estate|">Real Estate</option>
+              <option value="Renovation|">Renovation</option>
+              <option value="Education|">Education</option>
+              <option value="Sports & Fitness|">Sports & Fitness</option>
+              <option value="Medical|">Medical</option>
+              <option value="Religious & Worship|">Religious & Worship</option>
+              <option value="Social Services|">Social Services</option>
+              <option value="Other|">Other</option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:6px;">
+        <div>
+          <label>Chinese Name</label>
+          <input type="text" id="inputNameCn" placeholder="中文店名">
+        </div>
+        <div>
+          <label>English Name</label>
+          <input type="text" id="inputNameEn" placeholder="English Name">
+        </div>
+      </div>
+      <div>
+        <label>Remark</label>
+        <input type="text" id="inputRemark" placeholder="e.g. Near escalator">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      let startGps = { lat: 22.2974, lng: 114.1722 };
+      let mode = 'idle';
+      let startTimestampStr = '';
+      // Default OFF on startup; auto-enabled after finishing Pass 1 walking record
+      let showOsmMap = false;
+      let postPanelExpanded = false;
+
+      let currentHeading = 0, stepCount = 0, totalDistanceMeters = 0;
+      let rawSteps = [], segments = [], activeSegId = 0, highlightedSegId = -1;
+      let stores = [], editingStoreId = null, pendingManualPos = null;
+      let editBaseX = 0, editBaseY = 0;
+
+      let postRotationDeg = 0, postScaleRatio = 1.0, postOffsetX = 0, postOffsetY = 0;
+      let panX = 0, panY = 0, zoomFactor = 1.0;
+      let isDragging = false, hasMoved = false, startMouseX = 0, startMouseY = 0, initialPinchDist = null;
+
+      const tileCache = {};
+      const canvas = document.getElementById('mapCanvas');
+      const ctx = canvas.getContext('2d');
+      const menuDropdown = document.getElementById('menuDropdown');
+
+      function syncOsmButtonLabel() {
+        const btn = document.getElementById('menuToggleOsm');
+        if (btn) btn.innerText = showOsmMap ? '🗺️ Hide OSM Map' : '🗺️ Show OSM Map';
+      }
+      syncOsmButtonLabel();
+
+      // === Menu ===
+      document.getElementById('btnMenu').onclick = (e) => {
+        e.stopPropagation();
+        menuDropdown.style.display = (menuDropdown.style.display === 'flex') ? 'none' : 'flex';
+      };
+      document.addEventListener('click', (e) => {
+        if (!menuDropdown.contains(e.target) && e.target.id !== 'btnMenu') menuDropdown.style.display = 'none';
+      });
+
+      // === Setup Modal ===
+      const setupModal = document.getElementById('setupModal');
+      document.getElementById('btnConfirmSetup').onclick = () => {
+        const m = document.getElementById('mallName').value.trim();
+        if (!m) { alert('Please enter a mall name.'); return; }
+        document.getElementById('hudMallTxt').innerText = `${m} (${getCurrentFloor()})`;
+        setupModal.style.display = 'none';
+        resizeCanvas();
+      };
+      document.getElementById('menuSettings').onclick = () => { menuDropdown.style.display = 'none'; setupModal.style.display = 'flex'; };
+
+      function getCurrentFloor() { return document.getElementById('floorInput').value.trim() || 'G'; }
+      function getCorridorOffsetDist() { return parseFloat(document.getElementById('corridorSizeSelect').value) || 2.0; }
+      function getWeinbergK() { return parseFloat(document.getElementById('stepKSelect').value) || 0.45; }
+      function generateTimestamp() {
+        const d = new Date();
+        return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+      }
+
+      // === Collapsible Straight-Segment Calibration Dropdown ===
+      const btnTogglePostPanel = document.getElementById('btnTogglePostPanel');
+      const postPanel = document.getElementById('postPanel');
+      const postPanelChevron = document.getElementById('postPanelChevron');
+      btnTogglePostPanel.onclick = () => {
+        postPanelExpanded = !postPanelExpanded;
+        postPanel.style.display = postPanelExpanded ? 'block' : 'none';
+        btnTogglePostPanel.setAttribute('aria-expanded', String(postPanelExpanded));
+        postPanelChevron.innerText = postPanelExpanded ? '▴' : '▾';
+        if (postPanelExpanded) renderSegmentSliders();
+      };
+
+      // === Camera + Optical Flow + 3x Zoom ===
+      let isCamRunning = false, camStream = null, prevGray = null, flowTimer = null;
+      let opticalFlowSpeed = 0, isVisualReliable = false, camZoom = 1;
+      const FLOW_W = 64, FLOW_H = 48;
+      const flowCtx = document.getElementById('flowCanvas').getContext('2d', { willReadFrequently: true });
+      const ocrCanvas = document.getElementById('ocrCanvas');
+      const ocrCtx = ocrCanvas.getContext('2d', { willReadFrequently: true });
+      const camVideo = document.getElementById('camVideo');
+
+      async function applyCamZoom(z) {
+        camZoom = z;
+        const btn = document.getElementById('btnZoom3x');
+        if (btn) {
+          btn.style.background = (z > 1) ? '#ff3b30' : '#1c1c1e';
+          btn.innerText = (z > 1) ? '🔍 3x ON' : '🔍 3x Zoom';
+        }
+        camVideo.classList.toggle('zoomed', z > 1);
+        if (!camStream) return;
+        const track = camStream.getVideoTracks()[0];
+        if (track && track.getCapabilities) {
+          const caps = track.getCapabilities();
+          if (caps.zoom) {
+            const clamped = Math.min(caps.zoom.max, Math.max(caps.zoom.min, z));
+            try { await track.applyConstraints({ advanced: [{ zoom: clamped }] }); } catch (_) {}
+          }
+        }
+      }
+
+      document.getElementById('btnZoom3x').onclick = async () => {
+        if (!isCamRunning) await startCamera(false);
+        await applyCamZoom(camZoom > 1 ? 1 : 3);
+      };
+
+      function computeFlow() {
+        if (!isCamRunning || camVideo.readyState < 2) return;
+        flowCtx.drawImage(camVideo, 0, 0, FLOW_W, FLOW_H);
+        const d = flowCtx.getImageData(0, 0, FLOW_W, FLOW_H).data;
+        const currGray = new Float32Array(FLOW_W * FLOW_H);
+        for (let i = 0, j = 0; i < d.length; i += 4, j++) currGray[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        if (!prevGray) { prevGray = currGray; return; }
+        const blocks = [{ x: 12, y: 20 }, { x: 28, y: 20 }, { x: 44, y: 20 }];
+        const bSize = 8, sRange = 6;
+        let totalDisp = 0, valid = 0;
+        for (const b of blocks) {
+          let sum = 0, sumSq = 0;
+          for (let dy = 0; dy < bSize; dy++) for (let dx = 0; dx < bSize; dx++) {
+            const v = prevGray[(b.y + dy) * FLOW_W + (b.x + dx)]; sum += v; sumSq += v * v;
+          }
+          if ((sumSq / 64) - Math.pow(sum / 64, 2) < 30) continue;
+          let bestSad = Infinity, bestDx = 0, bestDy = 0;
+          for (let sy = -sRange; sy <= sRange; sy++) for (let sx = -sRange; sx <= sRange; sx++) {
+            let sad = 0;
+            for (let dy = 0; dy < bSize; dy++) for (let dx = 0; dx < bSize; dx++) {
+              sad += Math.abs(prevGray[(b.y + dy) * FLOW_W + (b.x + dx)] - currGray[(b.y + dy + sy) * FLOW_W + (b.x + dx + sx)]);
+            }
+            if (sad < bestSad) { bestSad = sad; bestDx = sx; bestDy = sy; }
+          }
+          totalDisp += Math.hypot(bestDx, bestDy); valid++;
+        }
+        prevGray = currGray;
+        if (valid > 0) { isVisualReliable = true; opticalFlowSpeed = opticalFlowSpeed * 0.5 + (totalDisp / valid) * 0.5; }
+        else { isVisualReliable = false; }
+        document.getElementById('miniFlowTxt').innerText = isVisualReliable ? `Flow:${opticalFlowSpeed.toFixed(1)}` : 'Low tex';
+      }
+
+      async function startCamera(silent = false) {
+        if (isCamRunning) return true;
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+          camVideo.srcObject = camStream; await camVideo.play();
+          isCamRunning = true; prevGray = null;
+          document.getElementById('miniCamWrap').style.display = 'block';
+          flowTimer = setInterval(computeFlow, 100);
+          if (camZoom > 1) await applyCamZoom(camZoom);
+          return true;
+        } catch (err) {
+          if (!silent) alert('Failed to open camera (HTTPS required): ' + err.message);
+          return false;
+        }
+      }
+
+      function stopCamera() {
+        if (flowTimer) clearInterval(flowTimer);
+        if (camStream) camStream.getTracks().forEach(t => t.stop());
+        isCamRunning = false; prevGray = null; opticalFlowSpeed = 0; isVisualReliable = false;
+        document.getElementById('miniCamWrap').style.display = 'none';
+      }
+
+      document.getElementById('menuToggleCam').onclick = () => {
+        menuDropdown.style.display = 'none';
+        if (isCamRunning) stopCamera(); else startCamera(false);
+      };
+
+      // === One-Tap OCR Engine (Tesseract.js + Protect Non-Empty Fields) ===
+      function isNoiseLine(line) {
+        const cleaned = line.replace(/\s+/g, '');
+        if (cleaned.length < 2) return true;
+        const symCount = (cleaned.match(/[^0-9A-Za-z\u4e00-\u9fff&-/.]/g) || []).length;
+        return symCount / cleaned.length > 0.35;
+      }
+
+      function setIfEmpty(inputId, val) {
+        const el = document.getElementById(inputId);
+        if (el && !el.value.trim() && val) el.value = val;
+      }
+
+      window.runCameraOcr = async function(ocrMode) {
+        const statusEl = document.getElementById('ocrStatus');
+        const chipsEl = document.getElementById('ocrChips');
+        chipsEl.innerHTML = '';
+
+        if (!isCamRunning) {
+          statusEl.innerText = 'Opening cam...';
+          const ok = await startCamera(false);
+          if (!ok) { statusEl.innerText = 'No cam'; return; }
+          await new Promise(r => setTimeout(r, 350));
+        }
+
+        if (typeof Tesseract === 'undefined') {
+          statusEl.innerText = 'OCR offline';
+          return;
+        }
+
+        const buttons = document.querySelectorAll('.ocr-btn');
+        buttons.forEach(b => b.disabled = true);
+        statusEl.innerText = 'Scanning...';
+
+        try {
+          const vw = camVideo.videoWidth || 1280;
+          const vh = camVideo.videoHeight || 720;
+          const track = camStream?.getVideoTracks?.()[0];
+          const hwZoom = !!(track?.getCapabilities?.().zoom);
+          const cropRatio = (camZoom > 1 && !hwZoom) ? 0.34 : 0.58;
+          const sw = Math.round(vw * cropRatio);
+          const sh = Math.round(vh * cropRatio * 0.62);
+          const sx = Math.round((vw - sw) / 2);
+          const sy = Math.round((vh - sh) / 2);
+
+          const tw = 1100;
+          const th = Math.max(300, Math.round(sh * (tw / sw)));
+          ocrCanvas.width = tw; ocrCanvas.height = th;
+          ocrCtx.drawImage(camVideo, sx, sy, sw, sh, 0, 0, tw, th);
+
+          const img = ocrCtx.getImageData(0, 0, tw, th);
+          const d = img.data;
+          for (let i = 0; i < d.length; i += 4) {
+            const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            d[i] = d[i + 1] = d[i + 2] = g;
+          }
+          ocrCtx.putImageData(img, 0, 0);
+
+          const shopNoRegex = /\b([A-Za-z]{0,2}\d{1,3}[-/]?[A-Za-z0-9]{1,4})\b/;
+          const cjkRegex = /[\u4e00-\u9fff]{2,}/;
+          const engRegex = /[A-Za-z][A-Za-z0-9\s&'.-]{1,}/;
+
+          let lines = [];
+          if (ocrMode === 'shopno') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'eng', {
+              tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/'
+            });
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const m = lines.join(' ').match(shopNoRegex);
+            if (m) setIfEmpty('inputShopNo', m[1].toUpperCase());
+          } else if (ocrMode === 'chi') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'chi_tra');
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const cn = lines.find(l => cjkRegex.test(l));
+            if (cn) setIfEmpty('inputNameCn', cn.replace(/\s+/g, ''));
+          } else if (ocrMode === 'eng') {
+            const { data } = await Tesseract.recognize(ocrCanvas, 'eng');
+            lines = (data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const en = lines.find(l => engRegex.test(l) && !/^\d+$/.test(l));
+            if (en) setIfEmpty('inputNameEn', en);
+          } else {
+            const [rEng, rChi] = await Promise.all([
+              Tesseract.recognize(ocrCanvas, 'eng'),
+              Tesseract.recognize(ocrCanvas, 'chi_tra')
+            ]);
+            const engLines = (rEng.data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            const chiLines = (rChi.data.text || '').split('\n').map(s => s.trim()).filter(s => !isNoiseLine(s));
+            lines = [...new Set([...chiLines, ...engLines])];
+
+            const mShop = engLines.join(' ').match(shopNoRegex);
+            if (mShop && /\d/.test(mShop[1])) setIfEmpty('inputShopNo', mShop[1].toUpperCase());
+            const cn = chiLines.find(l => cjkRegex.test(l));
+            if (cn) setIfEmpty('inputNameCn', cn.replace(/\s+/g, ''));
+            const en = engLines.find(l => engRegex.test(l) && !/^\d+$/.test(l));
+            if (en) setIfEmpty('inputNameEn', en);
+          }
+
+          lines.slice(0, 8).forEach(line => {
+            const chip = document.createElement('span');
+            chip.className = 'ocr-chip';
+            chip.innerText = line;
+            chip.onclick = () => {
+              if (ocrMode === 'shopno' || (shopNoRegex.test(line) && !cjkRegex.test(line) && line.length <= 8)) {
+                document.getElementById('inputShopNo').value = line.toUpperCase();
+              } else if (cjkRegex.test(line)) {
+                document.getElementById('inputNameCn').value = line.replace(/\s+/g, '');
+              } else {
+                document.getElementById('inputNameEn').value = line;
+              }
+            };
+            chipsEl.appendChild(chip);
+          });
+
+          statusEl.innerText = lines.length ? `Done (${Math.min(lines.length, 8)})` : 'No text';
+        } catch (err) {
+          statusEl.innerText = 'OCR error';
+        } finally {
+          buttons.forEach(b => b.disabled = false);
+        }
+      };
+
+      function fetchGpsAuto() {
+        if (!navigator.geolocation) return;
+        navigator.geolocation.getCurrentPosition(pos => {
+          startGps.lat = pos.coords.latitude; startGps.lng = pos.coords.longitude;
+          document.getElementById('valGpsState').innerText = 'Locked';
+          document.getElementById('valGpsState').style.color = '#34c759';
+          drawMap();
+        }, () => {}, { enableHighAccuracy: true, timeout: 6000 });
+      }
+
+      // === OSM Tiles ===
+      function lon2tile(lon, zoom) { return Math.floor((lon + 180) / 360 * Math.pow(2, zoom)); }
+      function lat2tile(lat, zoom) { return Math.floor((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2 * Math.pow(2, zoom)); }
+      function tile2lon(x, z) { return (x / Math.pow(2, z) * 360 - 180); }
+      function tile2lat(y, z) { let n = Math.PI - 2 * Math.PI * y / Math.pow(2, z); return (180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)))); }
+
+      function drawOsmTiles(centerLat, centerLng) {
+        const osmZoom = 18;
+        const tileX = lon2tile(centerLng, osmZoom), tileY = lat2tile(centerLat, osmZoom);
+        for (let dx = -3; dx <= 3; dx++) {
+          for (let dy = -3; dy <= 3; dy++) {
+            const tx = tileX + dx, ty = tileY + dy;
+            const key = `${osmZoom}_${tx}_${ty}`;
+            const tNwLat = tile2lat(ty, osmZoom), tNwLng = tile2lon(tx, osmZoom);
+            const tSeLat = tile2lat(ty + 1, osmZoom), tSeLng = tile2lon(tx + 1, osmZoom);
+            const x1 = toCanvasX((tNwLng - centerLng) * (111000 * Math.cos(centerLat * Math.PI / 180)));
+            const y1 = toCanvasY((tNwLat - centerLat) * 111000);
+            const x2 = toCanvasX((tSeLng - centerLng) * (111000 * Math.cos(centerLat * Math.PI / 180)));
+            const y2 = toCanvasY((tSeLat - centerLat) * 111000);
+            if (!tileCache[key]) {
+              const img = new Image(); img.crossOrigin = 'Anonymous';
+              img.src = `https://tile.openstreetmap.org/${osmZoom}/${tx}/${ty}.png`;
+              img.onload = () => drawMap();
+              tileCache[key] = img;
+            } else if (tileCache[key].complete && tileCache[key].naturalWidth > 0) {
+              ctx.drawImage(tileCache[key], x1, y1, x2 - x1, y2 - y1);
+            }
+          }
+        }
+      }
+
+      // === Geometry & Transforms ===
+      function rebuildGeometry() {
+        const pts = [{ x: 0, y: 0, segId: segments.length ? segments[0].id : 0, floor: getCurrentFloor(), timestamp: '' }];
+        let x = 0, y = 0;
+        rawSteps.forEach(st => {
+          const seg = segments.find(s => s.id === st.segId);
+          const ratio = seg ? seg.scale : 1.0;
+          x += st.dx * ratio; y += st.dy * ratio;
+          pts.push({ x, y, segId: st.segId, floor: st.floor, timestamp: st.timestamp });
+        });
+        const last = pts[pts.length - 1];
+        const loopErr = Math.hypot(last.x, last.y);
+        const errEl = document.getElementById('valLoopErr');
+        errEl.innerText = loopErr.toFixed(2) + 'm';
+        errEl.style.color = loopErr < 1.5 ? '#34c759' : '#ff9500';
+
+        stores.forEach(s => {
+          if (!s.isManual) {
+            const anchor = pts[Math.min(s.stepIndex, pts.length - 1)] || { x: 0, y: 0 };
+            s.finalX = anchor.x + s.offsetDx; s.finalY = anchor.y + s.offsetDy;
+          }
+        });
+        return pts;
+      }
+
+      function transformPoint(x, y) {
+        const rad = (postRotationDeg * Math.PI) / 180;
+        const sx = x * postScaleRatio, sy = y * postScaleRatio;
+        return { x: sx * Math.cos(rad) - sy * Math.sin(rad) + postOffsetX, y: sx * Math.sin(rad) + sy * Math.cos(rad) + postOffsetY };
+      }
+      function inverseTransformPoint(tx, ty) {
+        const rx = tx - postOffsetX, ry = ty - postOffsetY;
+        const rad = (-postRotationDeg * Math.PI) / 180;
+        return { x: (rx * Math.cos(rad) - ry * Math.sin(rad)) / postScaleRatio, y: (rx * Math.sin(rad) + ry * Math.cos(rad)) / postScaleRatio };
+      }
+
+      let lastScale = 1, lastMinX = 0, lastMaxX = 0, lastMinY = 0, lastMaxY = 0;
+      function toCanvasX(x) { return (canvas.width / 2) + panX + (x - (lastMinX + lastMaxX) / 2) * lastScale; }
+      function toCanvasY(y) { return (canvas.height / 2) + panY - (y - (lastMinY + lastMaxY) / 2) * lastScale; }
+      function fromCanvas(cx, cy) {
+        return {
+          x: (cx - canvas.width / 2 - panX) / lastScale + (lastMinX + lastMaxX) / 2,
+          y: -((cy - canvas.height / 2 - panY) / lastScale) + (lastMinY + lastMaxY) / 2
+        };
+      }
+
+      function drawMap() {
+        if (!ctx || canvas.width === 0) return;
+        const pts = rebuildGeometry();
+        const tPts = pts.map(p => ({ ...transformPoint(p.x, p.y), segId: p.segId }));
+        let minX = -10, maxX = 10, minY = -10, maxY = 10;
+        if (tPts.length > 1) {
+          minX = maxX = tPts[0].x; minY = maxY = tPts[0].y;
+          tPts.forEach(p => { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+        }
+        stores.forEach(s => {
+          const tp = transformPoint(s.finalX, s.finalY);
+          minX = Math.min(minX, tp.x); maxX = Math.max(maxX, tp.x); minY = Math.min(minY, tp.y); maxY = Math.max(maxY, tp.y);
+        });
+        lastMinX = minX; lastMaxX = maxX; lastMinY = minY; lastMaxY = maxY;
+        const pad = 40;
+        lastScale = Math.min((canvas.width - pad * 2) / ((maxX - minX) || 10), (canvas.height - pad * 2) / ((maxY - minY) || 10)) * zoomFactor;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (showOsmMap) { ctx.fillStyle = '#e5e5ea'; ctx.fillRect(0, 0, canvas.width, canvas.height); drawOsmTiles(startGps.lat, startGps.lng); }
+        else {
+          ctx.fillStyle = '#1c1c1e'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.strokeStyle = '#2c2c2e'; ctx.lineWidth = 1;
+          const g = 30 * zoomFactor;
+          for (let x = panX % g; x < canvas.width; x += g) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+          for (let y = panY % g; y < canvas.height; y += g) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+        }
+
+        for (let i = 1; i < tPts.length; i++) {
+          const isHl = tPts[i].segId === highlightedSegId;
+          ctx.beginPath(); ctx.strokeStyle = isHl ? '#ff3b30' : '#007aff'; ctx.lineWidth = isHl ? 6 : 3.5;
+          ctx.moveTo(toCanvasX(tPts[i-1].x), toCanvasY(tPts[i-1].y)); ctx.lineTo(toCanvasX(tPts[i].x), toCanvasY(tPts[i].y)); ctx.stroke();
+        }
+        if (tPts.length > 0) {
+          ctx.fillStyle = '#34c759'; ctx.beginPath(); ctx.arc(toCanvasX(tPts[0].x), toCanvasY(tPts[0].y), 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          const e = tPts[tPts.length - 1];
+          ctx.fillStyle = '#007aff'; ctx.beginPath(); ctx.arc(toCanvasX(e.x), toCanvasY(e.y), 6, 0, Math.PI * 2); ctx.fill();
+        }
+        stores.forEach(s => {
+          const tp = transformPoint(s.finalX, s.finalY);
+          const sx = toCanvasX(tp.x), sy = toCanvasY(tp.y);
+          const isEdit = s.id === editingStoreId;
+          const isFilled = !!(s.shopNo || s.nameCn || s.nameEn);
+          ctx.fillStyle = isEdit ? '#ff3b30' : (isFilled ? '#34c759' : '#ff9500');
+          ctx.beginPath(); ctx.arc(sx, sy, isEdit ? 9 : 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+          ctx.fillStyle = showOsmMap ? '#000' : '#fff'; ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(isFilled ? `${s.shopNo} ${s.nameCn || s.nameEn}` : `#${s.seqNo}`, sx + 9, sy + 4);
+        });
+      }
+
+      // === PDR Sensors ===
+      function angleDiff(a, b) { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+      function startNewSegment(h) {
+        const id = segments.length + 1;
+        segments.push({ id, heading: h, scale: 1.0, stepCount: 0 });
+        activeSegId = id;
+        document.getElementById('valSegCount').innerText = segments.length;
+      }
+      document.getElementById('btnSplitSeg').onclick = () => { if (mode === 'pass1') { startNewSegment(currentHeading); if (navigator.vibrate) navigator.vibrate(40); } };
+
+      let lastStepTime = 0, accMax = -Infinity, accMin = Infinity;
+      function handleOrientation(e) {
+        if (e.alpha !== null) { currentHeading = e.webkitCompassHeading || (360 - e.alpha); document.getElementById('valHeading').innerText = Math.round(currentHeading); }
+      }
+      function handleMotion(e) {
+        const acc = e.accelerationIncludingGravity;
+        if (!acc || mode !== 'pass1') return;
+        const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+        const now = Date.now();
+        if (mag > accMax) accMax = mag; if (mag < accMin) accMin = mag;
+        if (Math.abs(mag - 9.8) > 2.2 && (now - lastStepTime > 280)) {
+          if (isCamRunning && isVisualReliable && opticalFlowSpeed < 0.7) return;
+          lastStepTime = now; stepCount++;
+          const len = Math.min(Math.max(getWeinbergK() * Math.pow(Math.max(0.1, accMax - accMin), 0.25), 0.30), 1.00);
+          totalDistanceMeters += len; accMax = -Infinity; accMin = Infinity;
+          const curSeg = segments.find(s => s.id === activeSegId);
+          if (!curSeg || (curSeg.stepCount >= 3 && angleDiff(currentHeading, curSeg.heading) >= 35)) startNewSegment(currentHeading);
+          segments.find(s => s.id === activeSegId).stepCount++;
+          const rad = (currentHeading * Math.PI) / 180;
+          rawSteps.push({ segId: activeSegId, dx: len * Math.sin(rad), dy: len * Math.cos(rad), floor: getCurrentFloor(), timestamp: new Date().toISOString() });
+          document.getElementById('valSteps').innerText = stepCount;
+          document.getElementById('valDistance').innerText = totalDistanceMeters.toFixed(1);
+          drawMap();
+        }
+      }
+
+      function updateModeUI() {
+        const dot = document.getElementById('hudDot'), txt = document.getElementById('hudModeTxt');
+        const mBtn1 = document.getElementById('menuStartPass1'), splitBtn = document.getElementById('btnSplitSeg');
+        const quickBtns = ['btnAddLf', 'btnAddF6', 'btnAddRf', 'btnAddL', 'btnAddC', 'btnAddR'];
+        const postWrap = document.getElementById('postPanelWrap');
+
+        if (mode === 'pass1') {
+          dot.className = 'hud-dot pass1'; txt.innerText = 'Pass 1 Recording';
+          mBtn1.innerText = '⏹️ Stop Pass 1'; mBtn1.className = 'danger';
+          splitBtn.style.display = 'inline-block';
+          quickBtns.forEach(id => document.getElementById(id).disabled = false);
+          postWrap.style.display = 'none';
+        } else if (mode === 'pass2') {
+          dot.className = 'hud-dot pass2'; txt.innerText = 'Pass 2 Editing';
+          mBtn1.innerText = '▶ Start Pass 1 (GPS + Cam)'; mBtn1.className = 'secondary';
+          splitBtn.style.display = 'none';
+          quickBtns.forEach(id => document.getElementById(id).disabled = true);
+          postWrap.style.display = 'block';
+          postPanel.style.display = postPanelExpanded ? 'block' : 'none';
+          if (postPanelExpanded) renderSegmentSliders();
+        } else {
+          dot.className = 'hud-dot'; txt.innerText = 'Idle';
+          mBtn1.innerText = '▶ Start Pass 1 (GPS + Cam)'; mBtn1.className = 'secondary';
+          splitBtn.style.display = 'none';
+          quickBtns.forEach(id => document.getElementById(id).disabled = true);
+          if (rawSteps.length > 0) {
+            postWrap.style.display = 'block';
+            postPanel.style.display = postPanelExpanded ? 'block' : 'none';
+            if (postPanelExpanded) renderSegmentSliders();
+          } else {
+            postWrap.style.display = 'none';
+          }
+        }
+      }
+
+      document.getElementById('menuStartPass1').onclick = async () => {
+        menuDropdown.style.display = 'none';
+        if (mode === 'pass1') {
+          window.removeEventListener('deviceorientation', handleOrientation);
+          window.removeEventListener('devicemotion', handleMotion);
+          mode = 'idle';
+          // Auto-enable OSM map background after completing walking record
+          if (rawSteps.length > 0) {
+            showOsmMap = true;
+            syncOsmButtonLabel();
+          }
+          updateModeUI(); drawMap(); renderStoreList(); return;
+        }
+        try {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const p = await DeviceOrientationEvent.requestPermission();
+            if (p !== 'granted') { alert('Motion/orientation permission is required.'); return; }
+          }
+          fetchGpsAuto(); startCamera(true);
+          window.addEventListener('deviceorientation', handleOrientation);
+          window.addEventListener('devicemotion', handleMotion);
+          mode = 'pass1'; startTimestampStr = generateTimestamp();
+          if (segments.length === 0) startNewSegment(currentHeading);
+          updateModeUI(); drawMap();
+        } catch (err) { alert('Sensor init failed: ' + err.message); }
+      };
+
+      document.getElementById('menuTogglePass2').onclick = () => { menuDropdown.style.display = 'none'; mode = (mode === 'pass2') ? 'idle' : 'pass2'; updateModeUI(); drawMap(); };
+      document.getElementById('menuToggleOsm').onclick = function() {
+        menuDropdown.style.display = 'none';
+        showOsmMap = !showOsmMap;
+        syncOsmButtonLabel();
+        drawMap();
+      };
+      document.getElementById('btnResetView').onclick = () => { panX = 0; panY = 0; zoomFactor = 1.0; drawMap(); };
+
+      window.quickAddStore = function(sideMode) {
+        if (mode !== 'pass1') return;
+        const d = getCorridorOffsetDist();
+        const radH = currentHeading * Math.PI / 180, radL = (currentHeading - 90) * Math.PI / 180, radR = (currentHeading + 90) * Math.PI / 180;
+        let odx = 0, ody = 0;
+        if (sideMode === 'left') { odx = d * Math.sin(radL); ody = d * Math.cos(radL); }
+        else if (sideMode === 'right') { odx = d * Math.sin(radR); ody = d * Math.cos(radR); }
+        else if (sideMode === 'front') { odx = d * Math.sin(radH); ody = d * Math.cos(radH); }
+        else if (sideMode === 'left_front') { odx = d * Math.sin(radL) + 4 * Math.sin(radH); ody = d * Math.cos(radL) + 4 * Math.cos(radH); }
+        else if (sideMode === 'right_front') { odx = d * Math.sin(radR) + 4 * Math.sin(radH); ody = d * Math.cos(radR) + 4 * Math.cos(radH); }
+        else if (sideMode === 'front_6m') { odx = 6 * Math.sin(radH); ody = 6 * Math.cos(radH); }
+
+        stores.push({
+          id: 's_' + Date.now() + '_' + Math.floor(Math.random()*99), isManual: false,
+          stepIndex: rawSteps.length, offsetDx: odx, offsetDy: ody, finalX: 0, finalY: 0,
+          mall: document.getElementById('mallName').value.trim(), floor: getCurrentFloor(),
+          side: sideMode, seqNo: stores.length + 1, shopNo: '', nameCn: '', nameEn: '', category: '', subCategory: '', remark: ''
+        });
+        if (navigator.vibrate) navigator.vibrate(25);
+        document.getElementById('valStoreNum').innerText = stores.length;
+        drawMap(); renderStoreList();
+      };
+
+      function highlightSegDom(segId) {
+        highlightedSegId = segId;
+        document.querySelectorAll('#segListContainer .seg-item').forEach(el => el.classList.toggle('active', parseInt(el.dataset.segId, 10) === segId));
+        drawMap();
+      }
+      function renderSegmentSliders() {
+        const container = document.getElementById('segListContainer');
+        container.innerHTML = '';
+        segments.forEach(seg => {
+          const item = document.createElement('div');
+          item.className = 'seg-item' + (highlightedSegId === seg.id ? ' active' : '');
+          item.dataset.segId = seg.id;
+          item.innerHTML = `<div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:2px;">
+              <strong>Seg ${seg.id} (${seg.stepCount} steps / ${Math.round(seg.heading)}°)</strong>
+              <span id="segVal_${seg.id}" style="color:#007aff; font-weight:bold;">${Math.round(seg.scale * 100)}%</span>
+            </div>
+            <input type="range" min="30" max="200" value="${Math.round(seg.scale * 100)}" style="width:100%;">`;
+          const slider = item.querySelector('input');
+          slider.addEventListener('pointerdown', () => highlightSegDom(seg.id));
+          slider.addEventListener('input', function() {
+            seg.scale = parseFloat(this.value) / 100.0;
+            document.getElementById(`segVal_${seg.id}`).innerText = this.value + '%';
+            highlightSegDom(seg.id);
+          });
+          container.appendChild(item);
+        });
+      }
+
+      ['rotSlider', 'scaleSlider', 'offXSlider', 'offYSlider'].forEach(id => {
+        document.getElementById(id).oninput = () => {
+          postRotationDeg = parseFloat(document.getElementById('rotSlider').value);
+          postScaleRatio = parseFloat(document.getElementById('scaleSlider').value) / 100;
+          postOffsetX = parseFloat(document.getElementById('offXSlider').value);
+          postOffsetY = parseFloat(document.getElementById('offYSlider').value);
+          document.getElementById('rotValue').innerText = postRotationDeg + '°';
+          document.getElementById('scaleValue').innerText = document.getElementById('scaleSlider').value + '%';
+          drawMap();
+        };
+      });
+
+      document.getElementById('btnResetPost').onclick = () => {
+        postRotationDeg = 0; postScaleRatio = 1.0; postOffsetX = 0; postOffsetY = 0;
+        segments.forEach(s => s.scale = 1.0);
+        document.getElementById('rotSlider').value = 0; document.getElementById('scaleSlider').value = 100;
+        document.getElementById('offXSlider').value = 0; document.getElementById('offYSlider').value = 0;
+        document.getElementById('rotValue').innerText = '0°'; document.getElementById('scaleValue').innerText = '100%';
+        highlightedSegId = -1; renderSegmentSliders(); drawMap();
+      };
+
+      // === Bottom Drawer Edit Sheet ===
+      const storeSheet = document.getElementById('storeSheet');
+      const storeXSlider = document.getElementById('storeXSlider');
+      const storeYSlider = document.getElementById('storeYSlider');
+      const catSelect = document.getElementById('selectCategoryCombined');
+
+      function applyStoreXYPreview() {
+        const dx = parseFloat(storeXSlider.value), dy = parseFloat(storeYSlider.value);
+        document.getElementById('storeXVal').innerText = (editBaseX + dx).toFixed(1) + 'm';
+        document.getElementById('storeYVal').innerText = (editBaseY + dy).toFixed(1) + 'm';
+        if (editingStoreId) {
+          const s = stores.find(x => x.id === editingStoreId);
+          if (s) { s.isManual = true; s.finalX = editBaseX + dx; s.finalY = editBaseY + dy; drawMap(); }
+        } else if (pendingManualPos) {
+          pendingManualPos.x = editBaseX + dx; pendingManualPos.y = editBaseY + dy; drawMap();
+        }
+      }
+      storeXSlider.oninput = applyStoreXYPreview;
+      storeYSlider.oninput = applyStoreXYPreview;
+
+      window.editStore = function(id) {
+        const s = stores.find(x => x.id === id); if (!s) return;
+        editingStoreId = id; pendingManualPos = null;
+        editBaseX = s.finalX; editBaseY = s.finalY;
+        storeXSlider.value = 0; storeYSlider.value = 0;
+        document.getElementById('storeXVal').innerText = editBaseX.toFixed(1) + 'm';
+        document.getElementById('storeYVal').innerText = editBaseY.toFixed(1) + 'm';
+        document.getElementById('ocrChips').innerHTML = '';
+        document.getElementById('ocrStatus').innerText = 'Ready';
+
+        document.getElementById('modalTitle').innerText = `Edit Pin #${s.seqNo}`;
+        document.getElementById('btnDeleteStore').style.display = 'inline-block';
+        document.getElementById('inputShopNo').value = s.shopNo || '';
+        document.getElementById('inputNameCn').value = s.nameCn || '';
+        document.getElementById('inputNameEn').value = s.nameEn || '';
+        catSelect.value = s.category ? `${s.category}|${s.subCategory || ''}` : '';
+        document.getElementById('inputRemark').value = s.remark || '';
+        storeSheet.style.display = 'flex';
+        drawMap();
+      };
+
+      document.getElementById('btnCancelStore').onclick = () => { editingStoreId = null; pendingManualPos = null; storeSheet.style.display = 'none'; drawMap(); };
+      document.getElementById('btnDeleteStore').onclick = () => {
+        if (editingStoreId && confirm('Delete this pin?')) {
+          stores = stores.filter(s => s.id !== editingStoreId); editingStoreId = null;
+          storeSheet.style.display = 'none'; document.getElementById('valStoreNum').innerText = stores.length; drawMap(); renderStoreList();
+        }
+      };
+      document.getElementById('btnSaveStore').onclick = () => {
+        const [cat, subCat] = (catSelect.value || '|').split('|');
+        if (editingStoreId) {
+          const s = stores.find(x => x.id === editingStoreId);
+          if (s) {
+            s.shopNo = document.getElementById('inputShopNo').value.trim();
+            s.nameCn = document.getElementById('inputNameCn').value.trim();
+            s.nameEn = document.getElementById('inputNameEn').value.trim();
+            s.category = cat || ''; s.subCategory = subCat || '';
+            s.remark = document.getElementById('inputRemark').value.trim();
+          }
+        } else if (pendingManualPos) {
+          stores.push({
+            id: 's_' + Date.now(), isManual: true, finalX: pendingManualPos.x, finalY: pendingManualPos.y,
+            mall: document.getElementById('mallName').value.trim(), floor: getCurrentFloor(), side: 'MANUAL', seqNo: stores.length + 1,
+            shopNo: document.getElementById('inputShopNo').value.trim(),
+            nameCn: document.getElementById('inputNameCn').value.trim(),
+            nameEn: document.getElementById('inputNameEn').value.trim(),
+            category: cat || '', subCategory: subCat || '',
+            remark: document.getElementById('inputRemark').value.trim()
+          });
+        }
+        editingStoreId = null; pendingManualPos = null;
+        storeSheet.style.display = 'none';
+        document.getElementById('valStoreNum').innerText = stores.length;
+        drawMap(); renderStoreList();
+      };
+
+      function handleCanvasTap(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const cx = clientX - rect.left, cy = clientY - rect.top;
+        for (let i = stores.length - 1; i >= 0; i--) {
+          const tp = transformPoint(stores[i].finalX, stores[i].finalY);
+          if (Math.hypot(toCanvasX(tp.x) - cx, toCanvasY(tp.y) - cy) <= 18) { editStore(stores[i].id); return; }
+        }
+        if (mode === 'pass2') {
+          const rawWorld = inverseTransformPoint(fromCanvas(cx, cy).x, fromCanvas(cx, cy).y);
+          editingStoreId = null; pendingManualPos = { x: rawWorld.x, y: rawWorld.y };
+          editBaseX = rawWorld.x; editBaseY = rawWorld.y;
+          storeXSlider.value = 0; storeYSlider.value = 0;
+          document.getElementById('storeXVal').innerText = editBaseX.toFixed(1) + 'm';
+          document.getElementById('storeYVal').innerText = editBaseY.toFixed(1) + 'm';
+          document.getElementById('ocrChips').innerHTML = '';
+          document.getElementById('ocrStatus').innerText = 'Ready';
+          document.getElementById('modalTitle').innerText = 'Add Store Manually';
+          document.getElementById('btnDeleteStore').style.display = 'none';
+          ['inputShopNo', 'inputNameCn', 'inputNameEn', 'inputRemark'].forEach(id => document.getElementById(id).value = '');
+          catSelect.value = '';
+          storeSheet.style.display = 'flex';
+        }
+      }
+
+      canvas.addEventListener('mousedown', e => { isDragging = true; hasMoved = false; startMouseX = e.clientX - panX; startMouseY = e.clientY - panY; });
+      window.addEventListener('mousemove', e => { if (!isDragging) return; hasMoved = true; panX = e.clientX - startMouseX; panY = e.clientY - startMouseY; drawMap(); });
+      window.addEventListener('mouseup', e => { if (isDragging && !hasMoved) handleCanvasTap(e.clientX, e.clientY); isDragging = false; });
+      canvas.addEventListener('wheel', e => { e.preventDefault(); zoomFactor = Math.min(Math.max(0.2, zoomFactor * (e.deltaY < 0 ? 1.1 : 1/1.1)), 12); drawMap(); }, { passive: false });
+      canvas.addEventListener('touchstart', e => {
+        if (e.touches.length === 1) { isDragging = true; hasMoved = false; startMouseX = e.touches[0].clientX - panX; startMouseY = e.touches[0].clientY - panY; }
+        else if (e.touches.length === 2) { isDragging = false; initialPinchDist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+      });
+      canvas.addEventListener('touchmove', e => {
+        if (isDragging && e.touches.length === 1) { hasMoved = true; panX = e.touches[0].clientX - startMouseX; panY = e.touches[0].clientY - startMouseY; drawMap(); }
+        else if (e.touches.length === 2 && initialPinchDist) {
+          const d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+          zoomFactor = Math.min(Math.max(0.2, zoomFactor * (d / initialPinchDist)), 12); initialPinchDist = d; drawMap();
+        }
+      });
+      canvas.addEventListener('touchend', e => {
+        if (isDragging && !hasMoved && e.changedTouches.length === 1) handleCanvasTap(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+        isDragging = false; initialPinchDist = null;
+      });
+
+      function renderStoreList() {
+        const c = document.getElementById('storeListContainer');
+        document.getElementById('storeCount').innerText = stores.length;
+        if (stores.length === 0) { c.innerHTML = '<div style="text-align:center;color:#999;padding:12px;font-size:12px;">No records yet</div>'; return; }
+        c.innerHTML = '';
+        stores.forEach(s => {
+          const isFilled = !!(s.shopNo || s.nameCn || s.nameEn);
+          const catTxt = s.category ? (s.subCategory ? `${s.category} > ${s.subCategory}` : s.category) : 'Uncategorized';
+          const div = document.createElement('div');
+          div.className = 'store-item ' + (isFilled ? 'filled' : 'empty');
+          div.onclick = () => editStore(s.id);
+          div.innerHTML = `<header><span>#${s.seqNo} [${s.floor}] ${isFilled ? (s.shopNo + ' ' + (s.nameCn || s.nameEn)) : '(Pending)'}</span><span style="color:#007aff;">${s.side.toUpperCase()}</span></header>
+            <div style="font-size:11px;color:#666;">${catTxt} ${s.remark ? '| ' + s.remark : ''}</div>`;
+          c.appendChild(div);
+        });
+      }
+
+      function downloadFile(content, fileName, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName;
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      }
+
+      document.getElementById('menuExport').onclick = () => {
+        menuDropdown.style.display = 'none';
+        const pts = rebuildGeometry();
+        const mall = document.getElementById('mallName').value.trim() || 'Mall';
+        const floor = getCurrentFloor(), ts = startTimestampStr || generateTimestamp();
+        if (stores.length > 0) {
+          const rows = ['Seq,Mall,Floor,Shop_No,Name_CN,Name_EN,Category,Sub_Category,Remark,Side,Manual,Adj_X_m,Adj_Y_m,Lat,Lng'];
+          stores.forEach(s => {
+            const tp = transformPoint(s.finalX, s.finalY);
+            const lat = (startGps.lat + tp.y / 111000.0).toFixed(7);
+            const lng = (startGps.lng + tp.x / (111000.0 * Math.cos(startGps.lat * Math.PI / 180.0))).toFixed(7);
+            rows.push([s.seqNo,`"${mall}"`,`"${s.floor}"`,`"${s.shopNo}"`,`"${s.nameCn}"`,`"${s.nameEn}"`,`"${s.category||''}"`,`"${s.subCategory||''}"`,`"${s.remark}"`,`"${s.side}"`,s.isManual?1:0,tp.x.toFixed(2),tp.y.toFixed(2),lat,lng].join(','));
+          });
+          downloadFile('\uFEFF' + rows.join('\n'), `${mall}_${floor}_stores_${ts}.csv`, 'text/csv;charset=utf-8;');
+        }
+        if (pts.length > 1) {
+          const trkpts = pts.map(p => {
+            const tp = transformPoint(p.x, p.y);
+            const lat = (startGps.lat + tp.y / 111000.0).toFixed(7);
+            const lng = (startGps.lng + tp.x / (111000.0 * Math.cos(startGps.lat * Math.PI / 180.0))).toFixed(7);
+            return `\n      <trkpt lat="${lat}" lon="${lng}"><time>${p.timestamp || new Date().toISOString()}</time></trkpt>`;
+          }).join('');
+          setTimeout(() => downloadFile(`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Mall2Pass"><trk><name>${mall}_${floor}</name><trkseg>${trkpts}\n</trkseg></trk></gpx>`, `${mall}_${floor}_track_${ts}.gpx`, 'application/gpx+xml;charset=utf-8;'), 250);
+        }
+      };
+
+      function resizeCanvas() {
+        canvas.width = canvas.offsetWidth || window.innerWidth;
+        canvas.height = canvas.offsetHeight || Math.round(window.innerHeight * 0.50);
+        drawMap();
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+    });
+  </script>
+</body>
+</html>
